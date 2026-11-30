@@ -1,0 +1,24 @@
+package com.nextbank.account.application.port;
+
+import com.nextbank.account.domain.Account;
+import com.nextbank.account.domain.AccountId;
+import java.util.Currency;
+import java.util.Optional;
+
+/** Outbound port: persistence of the Account aggregate. */
+public interface AccountRepository {
+
+    void save(Account account);
+
+    Optional<Account> findById(AccountId id);
+
+    /** Loads the account taking a row-level write lock held until the surrounding transaction ends. */
+    Optional<Account> findByIdForUpdate(AccountId id);
+
+    /**
+     * Returns only the id of the FUNDING account. Deliberately does not load the entity: a plain read would
+     * put a possibly stale copy in the persistence context, and the later locked read would then fail with a
+     * version conflict whenever another transaction changed the row in between.
+     */
+    Optional<AccountId> findFundingAccountId(Currency currency);
+}

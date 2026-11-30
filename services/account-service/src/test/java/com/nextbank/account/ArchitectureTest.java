@@ -21,7 +21,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule applicationDoesNotDependOnAdapters = noClasses().that().resideInAPackage("..application..")
             .should().dependOnClassesThat().resideInAPackage("..adapter..")
-            .allowEmptyShould(true); // the application layer does not exist yet; remove once it does
+            .because("the application layer talks to the outside only through ports");
 
     @ArchTest
     static final ArchRule noFloatingPointFieldsInDomain = fields().that().areDeclaredInClassesThat()
