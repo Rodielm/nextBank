@@ -2,7 +2,7 @@
 
 env: ## Generate a local .env with random dev passwords (never committed)
 	@test -f .env && echo ".env already exists" || { \
-	  printf "POSTGRES_PASSWORD=%s\nNEXUS_DB_PASSWORD=%s\n" \
+	  printf "POSTGRES_PASSWORD=%s\nNEXTBANK_DB_PASSWORD=%s\n" \
 	    "$$(openssl rand -hex 16)" "$$(openssl rand -hex 16)" > .env; \
 	  chmod 600 .env; echo ".env created"; }
 

@@ -1,4 +1,4 @@
-# NexusBank
+# nextBank
 
 An educational, production-inspired distributed banking platform (simulated money, fictional customers).
 It explores Java 21 concurrency, event-driven design, AWS integration and financial correctness.

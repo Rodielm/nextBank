@@ -1,6 +1,6 @@
-# NexusBank local infrastructure. All ports are bound to loopback only.
+# nextBank local infrastructure. All ports are bound to loopback only.
 # AWS emulator: Floci (MIT, no auth token) per ADR-0007 spike. Endpoint is configurable in services.
-name: nexusbank
+name: nextbank
 
 services:
   postgres:
@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run 'make env' first}
-      NEXUS_DB_PASSWORD: ${NEXUS_DB_PASSWORD:?run 'make env' first}
+      NEXTBANK_DB_PASSWORD: ${NEXTBANK_DB_PASSWORD:?run 'make env' first}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
