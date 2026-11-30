@@ -1,0 +1,34 @@
+# Secrets and local config
+.env
+*.local
+*.pem
+*.key
+.localstack-token
+
+# Build output
+target/
+build/
+*.class
+*.log
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Node (frontend, later)
+node_modules/
+dist/

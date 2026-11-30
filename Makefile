@@ -1,0 +1,19 @@
+.PHONY: env up down reset ps
+
+env: ## Generate a local .env with random dev passwords (never committed)
+	@test -f .env && echo ".env already exists" || { \
+	  printf "POSTGRES_PASSWORD=%s\nNEXUS_DB_PASSWORD=%s\n" \
+	    "$$(openssl rand -hex 16)" "$$(openssl rand -hex 16)" > .env; \
+	  chmod 600 .env; echo ".env created"; }
+
+up: env ## Start local infrastructure
+	docker compose up -d --wait
+
+down: ## Stop local infrastructure (keeps data)
+	docker compose down
+
+reset: ## Stop and DELETE all local data volumes
+	docker compose down -v
+
+ps:
+	docker compose ps
