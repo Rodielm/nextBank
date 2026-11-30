@@ -24,6 +24,20 @@ class ArchitectureTest {
             .because("the application layer talks to the outside only through ports");
 
     @ArchTest
+    static final ArchRule webAdapterDoesNotReachIntoPersistence = noClasses().that().resideInAPackage("..adapter.in..")
+            .should().dependOnClassesThat().resideInAPackage("..adapter.out..")
+            .because("inbound adapters talk to use cases only, never to persistence");
+
+    @ArchTest
+    static final ArchRule persistenceDoesNotDependOnWeb = noClasses().that().resideInAPackage("..adapter.out..")
+            .should().dependOnClassesThat().resideInAPackage("..adapter.in..");
+
+    @ArchTest
+    static final ArchRule controllersDoNotTouchDomainStateDirectly = noClasses().that().resideInAPackage("..adapter.in.web..")
+            .should().dependOnClassesThat().haveFullyQualifiedName("com.nextbank.account.application.port.AccountRepository")
+            .because("controllers call use cases, not repositories");
+
+    @ArchTest
     static final ArchRule noFloatingPointFieldsInDomain = fields().that().areDeclaredInClassesThat()
             .resideInAPackage("..domain..")
             .should().notHaveRawType(double.class).andShould().notHaveRawType(float.class)
