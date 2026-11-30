@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nextbank.account.application.AccountLifecycleService;
 import com.nextbank.account.application.FundingService;
-import com.nextbank.account.application.FundingService.FundingResult;
+import com.nextbank.account.application.PostingResult;
 import com.nextbank.account.application.ReferenceConflictException;
 import com.nextbank.account.domain.AccountId;
 import com.nextbank.account.domain.CustomerId;
@@ -61,7 +61,7 @@ class LedgerIntegrationTest {
         BigDecimal fundingBefore = jdbc.queryForObject("select balance from account where kind = 'FUNDING'", BigDecimal.class);
         UUID ref = UUID.randomUUID();
 
-        FundingResult result = funding.fund(ref, id, Money.eur("100.00"));
+        PostingResult result = funding.fund(ref, id, Money.eur("100.00"));
 
         assertThat(result.replayed()).isFalse();
         assertThat(balanceOf(id)).isEqualByComparingTo("100.00");
@@ -78,8 +78,8 @@ class LedgerIntegrationTest {
     void duplicateReferenceReplaysWithoutCreatingMoneyTwice() {
         AccountId id = newAccount();
         UUID ref = UUID.randomUUID();
-        FundingResult first = funding.fund(ref, id, Money.eur("50.00"));
-        FundingResult second = funding.fund(ref, id, Money.eur("50.00"));
+        PostingResult first = funding.fund(ref, id, Money.eur("50.00"));
+        PostingResult second = funding.fund(ref, id, Money.eur("50.00"));
 
         assertThat(second.replayed()).isTrue();
         assertThat(second.transaction().id()).isEqualTo(first.transaction().id());
@@ -104,9 +104,9 @@ class LedgerIntegrationTest {
         int threads = 8;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch start = new CountDownLatch(1);
-        List<Future<FundingResult>> futures = new ArrayList<>();
+        List<Future<PostingResult>> futures = new ArrayList<>();
         for (int i = 0; i < threads; i++) {
-            Callable<FundingResult> task = () -> {
+            Callable<PostingResult> task = () -> {
                 start.await();
                 return funding.fund(ref, id, Money.eur("25.00"));
             };
@@ -114,7 +114,7 @@ class LedgerIntegrationTest {
         }
         start.countDown();
         long created = 0;
-        for (Future<FundingResult> f : futures) {
+        for (Future<PostingResult> f : futures) {
             if (!f.get().replayed()) {
                 created++;
             }
