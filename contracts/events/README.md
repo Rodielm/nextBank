@@ -40,7 +40,9 @@ rest plus a retention policy (see the threat model).
 ## Enumerated values
 
 `TransferFailed.data.failureCode` is currently one of `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`,
-`ACCOUNT_NOT_ACTIVE`, `REJECTED_BY_LEDGER`, `NOT_AUTHORIZED`, `LEDGER_PROTOCOL_ERROR`.
+`ACCOUNT_NOT_ACTIVE`, `REJECTED_BY_LEDGER`, `NOT_AUTHORIZED`, `LEDGER_PROTOCOL_ERROR`, `RISK_REJECTED` (a risk-reviewed
+transfer the risk service refused) and `HOLD_EXPIRED` (the reserved funds were no longer held when needed). The two
+last ones were added without a version bump, exactly as this rule allows.
 New codes may be added without a version bump, so **a consumer must treat an unknown code as a generic failure**
 (the notification service does).
 

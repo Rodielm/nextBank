@@ -42,5 +42,12 @@ class NotificationFactoryTest {
         var future = new ReceivedEvent.TransferFailed(known.eventId(), Instant.now(), known.transferId(), null,
                 known.fromAccountId(), known.toAccountId(), "5.00", "EUR", "SOMETHING_NEW");
         assertThat(factory.failed(future, customer).body()).contains("could not be completed");
+        assertThat(factory.failed(failedWith("RISK_REJECTED"), customer).body()).contains("not approved by our security checks");
+        assertThat(factory.failed(failedWith("HOLD_EXPIRED"), customer).body()).contains("took too long to complete");
+    }
+
+    private static ReceivedEvent.TransferFailed failedWith(String code) {
+        return new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(), null,
+                UUID.randomUUID(), UUID.randomUUID(), "5.00", "EUR", code);
     }
 }

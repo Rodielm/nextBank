@@ -20,7 +20,9 @@ public final class NotificationFactory {
             "ACCOUNT_NOT_FOUND", "one of the accounts does not exist",
             "ACCOUNT_NOT_ACTIVE", "one of the accounts is frozen or closed",
             "REJECTED_BY_LEDGER", "the ledger rejected the request",
-            "NOT_AUTHORIZED", "you are not allowed to transfer money out of that account");
+            "NOT_AUTHORIZED", "you are not allowed to transfer money out of that account",
+            "RISK_REJECTED", "it was not approved by our security checks",
+            "HOLD_EXPIRED", "it took too long to complete");
 
     private final Function<UUID, String> addresses;
 
