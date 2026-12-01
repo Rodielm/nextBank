@@ -5,4 +5,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record HoldResponse(UUID transferId, UUID fromAccountId, UUID toAccountId, MoneyDto amount, HoldStatus status,
-        Instant createdAt, Instant expiresAt, Instant resolvedAt) {}
+        Instant createdAt, Instant expiresAt, Instant resolvedAt, UUID ledgerTransactionId) {}

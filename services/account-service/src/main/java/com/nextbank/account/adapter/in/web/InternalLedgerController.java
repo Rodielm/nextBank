@@ -59,7 +59,7 @@ class InternalLedgerController {
                 new AccountId(request.fromAccountId()), new AccountId(request.toAccountId()),
                 mapper.toMoney(request.amount()), request.initiatedBy());
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
-                .body(mapper.toResponse(result.hold()));
+                .body(mapper.toResponse(result));
     }
 
     @GetMapping("/holds/{transferId}")
@@ -70,12 +70,12 @@ class InternalLedgerController {
     @PostMapping("/holds/{transferId}/settle")
     @Operation(summary = "Move the held money (journal + hold resolution in one transaction). Idempotent")
     HoldResponse settle(@PathVariable UUID transferId, @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(holds.settle(JwtCallers.from(jwt), transferId).hold());
+        return mapper.toResponse(holds.settle(JwtCallers.from(jwt), transferId));
     }
 
     @PostMapping("/holds/{transferId}/release")
     @Operation(summary = "Give the held money back (compensation). Idempotent")
     HoldResponse release(@PathVariable UUID transferId, @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(holds.release(JwtCallers.from(jwt), transferId).hold());
+        return mapper.toResponse(holds.release(JwtCallers.from(jwt), transferId));
     }
 }

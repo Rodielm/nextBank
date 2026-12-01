@@ -59,8 +59,11 @@ class HoldApiIntegrationTest extends AbstractApiTest {
         as(service).body(hold(t1, a, b, alice, "61.00")).post("/internal/v1/ledger/holds")
                 .then().statusCode(409).body("type", equalTo("urn:nextbank:problem:idempotency-conflict"));
 
-        as(service).post("/internal/v1/ledger/holds/{id}/settle", t1).then().statusCode(200).body("status", equalTo("SETTLED"));
-        as(service).post("/internal/v1/ledger/holds/{id}/settle", t1).then().statusCode(200);
+        String journal = as(service).post("/internal/v1/ledger/holds/{id}/settle", t1).then().statusCode(200)
+                .body("status", equalTo("SETTLED")).extract().path("ledgerTransactionId");
+        as(service).post("/internal/v1/ledger/holds/{id}/settle", t1).then().statusCode(200)
+                .body("ledgerTransactionId", equalTo(journal)); // a replay names the SAME journal transaction
+        as(service).get("/internal/v1/ledger/holds/{id}", t1).then().body("ledgerTransactionId", equalTo(journal));
         as(service).post("/internal/v1/ledger/holds/{id}/release", t1).then().statusCode(409)
                 .body("type", equalTo("urn:nextbank:problem:hold-not-active"));
         as(aliceToken).get("/api/v1/accounts/{id}", a).then().body("balance.amount", equalTo("40.00"), "reserved.amount", equalTo("0.00"));

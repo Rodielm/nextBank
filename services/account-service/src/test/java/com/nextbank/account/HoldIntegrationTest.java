@@ -192,7 +192,7 @@ class HoldIntegrationTest {
 
         assertThatThrownBy(() -> holds.settle(Callers.LEDGER, t)).isInstanceOf(InvalidAccountStateException.class);
 
-        assertThat(holds.get(Callers.LEDGER, t).status()).isEqualTo(HoldStatus.HELD);
+        assertThat(holds.get(Callers.LEDGER, t).hold().status()).isEqualTo(HoldStatus.HELD);
         assertThat(column(a.id(), "reserved")).as("nothing half-done").isEqualByComparingTo("60.00");
         assertThat(column(a.id(), "balance")).isEqualByComparingTo("100.00");
         holds.release(Callers.LEDGER, t);
@@ -256,7 +256,7 @@ class HoldIntegrationTest {
         assertThat(holds.findExpired(50)).contains(t);
         assertThat(holds.releaseIfExpired(t)).isTrue();
 
-        assertThat(holds.get(Callers.LEDGER, t).status()).isEqualTo(HoldStatus.RELEASED);
+        assertThat(holds.get(Callers.LEDGER, t).hold().status()).isEqualTo(HoldStatus.RELEASED);
         assertThat(column(a.id(), "reserved")).isEqualByComparingTo("0");
         assertThat(holds.releaseIfExpired(t)).as("second run is a no-op").isFalse();
         assertConsistent();
@@ -272,8 +272,8 @@ class HoldIntegrationTest {
 
         assertThat(holds.releaseIfExpired(live)).isFalse();
         assertThat(holds.releaseIfExpired(done)).isFalse();
-        assertThat(holds.get(Callers.LEDGER, live).status()).isEqualTo(HoldStatus.HELD);
-        assertThat(holds.get(Callers.LEDGER, done).status()).isEqualTo(HoldStatus.SETTLED);
+        assertThat(holds.get(Callers.LEDGER, live).hold().status()).isEqualTo(HoldStatus.HELD);
+        assertThat(holds.get(Callers.LEDGER, done).hold().status()).isEqualTo(HoldStatus.SETTLED);
         assertConsistent();
     }
 
@@ -339,7 +339,7 @@ class HoldIntegrationTest {
         }
         var results = ConcurrentRunner.runAll(8, tasks);
         assertThat(results).allMatch(Outcome::ok);
-        HoldStatus end = holds.get(Callers.LEDGER, t).status();
+        HoldStatus end = holds.get(Callers.LEDGER, t).hold().status();
         assertThat(end).isIn(HoldStatus.SETTLED, HoldStatus.RELEASED);
         assertThat(column(b.id(), "balance")).isEqualByComparingTo(end == HoldStatus.SETTLED ? "60.00" : "0");
         assertThat(column(a.id(), "reserved")).isEqualByComparingTo("0");
@@ -361,8 +361,8 @@ class HoldIntegrationTest {
         }
         var results = ConcurrentRunner.runAll(16, tasks);
         assertThat(results).as("no deadlock or unexpected error").allMatch(Outcome::ok);
-        assertThat(holds.get(Callers.LEDGER, t1).status()).isEqualTo(HoldStatus.SETTLED);
-        assertThat(holds.get(Callers.LEDGER, t2).status()).isEqualTo(HoldStatus.SETTLED);
+        assertThat(holds.get(Callers.LEDGER, t1).hold().status()).isEqualTo(HoldStatus.SETTLED);
+        assertThat(holds.get(Callers.LEDGER, t2).hold().status()).isEqualTo(HoldStatus.SETTLED);
         assertConsistent();
     }
 

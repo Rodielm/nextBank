@@ -34,9 +34,10 @@ interface ApiMapper {
     @Mapping(target = "direction", expression = "java(view.amount().isPositive() ? EntryDirection.CREDIT : EntryDirection.DEBIT)")
     TransactionEntryResponse toResponse(EntryView view);
 
-    default HoldResponse toResponse(com.nextbank.account.domain.FundHold h) {
+    default HoldResponse toResponse(com.nextbank.account.application.HoldResult r) {
+        var h = r.hold();
         return new HoldResponse(h.transferId(), h.accountId().value(), h.toAccountId().value(), toDto(h.amount()),
-                h.status(), h.createdAt(), h.expiresAt(), h.resolvedAt());
+                h.status(), h.createdAt(), h.expiresAt(), h.resolvedAt(), r.ledgerTransactionId());
     }
 
     default MoneyDto toDto(Money m) {

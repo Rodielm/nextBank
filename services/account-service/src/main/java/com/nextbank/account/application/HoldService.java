@@ -2,6 +2,7 @@ package com.nextbank.account.application;
 
 import com.nextbank.account.application.port.AccountRepository;
 import com.nextbank.account.application.port.HoldRepository;
+import com.nextbank.account.application.port.JournalRepository;
 import com.nextbank.account.application.security.Audit;
 import com.nextbank.account.application.security.Caller;
 import com.nextbank.account.application.security.ForbiddenException;
@@ -42,14 +43,16 @@ public class HoldService {
 
     private final AccountRepository accounts;
     private final HoldRepository holds;
+    private final JournalRepository journal;
     private final JournalPoster poster;
     private final Clock clock;
     private final Duration ttl;
 
-    public HoldService(AccountRepository accounts, HoldRepository holds, JournalPoster poster, Clock clock,
+    public HoldService(AccountRepository accounts, HoldRepository holds, JournalRepository journal, JournalPoster poster, Clock clock,
             @Value("${nextbank.account.hold.ttl:15m}") Duration ttl) {
         this.accounts = accounts;
         this.holds = holds;
+        this.journal = journal;
         this.poster = poster;
         this.clock = clock;
         this.ttl = ttl;
@@ -78,7 +81,7 @@ public class HoldService {
             if (!existing.get().sameRequest(from, to, initiatedBy, amount)) {
                 throw new ReferenceConflictException(transferId);
             }
-            return new HoldResult(existing.get(), true);
+            return new HoldResult(existing.get(), true, ledgerTransactionOf(existing.get()));
         }
         Instant now = clock.instant();
         FundHold hold = FundHold.place(transferId, from, to, initiatedBy, amount, now, now.plus(ttl));
@@ -88,7 +91,7 @@ public class HoldService {
             throw new IllegalStateException("The hold of " + transferId + " appeared while its accounts were locked");
         }
         Audit.allowed(caller, "ledger.reserve", transferId + " initiatedBy=" + initiatedBy);
-        return new HoldResult(hold, false);
+        return new HoldResult(hold, false, null);
     }
 
     /** Posts the journal and resolves the hold in ONE transaction. A failure leaves the hold HELD. */
@@ -99,7 +102,7 @@ public class HoldService {
         FundHold hold = holds.findForUpdate(transferId).orElseThrow(() -> new HoldNotFoundException(transferId));
         switch (hold.status()) {
             case SETTLED -> {
-                return new HoldResult(hold, true);
+                return new HoldResult(hold, true, ledgerTransactionOf(hold));
             }
             case RELEASED -> throw new HoldNotActiveException(transferId, hold.status().name());
             case HELD -> { /* continue */ }
@@ -111,13 +114,13 @@ public class HoldService {
         Account source = locked.stream().filter(a -> a.id().equals(hold.accountId())).findFirst().orElseThrow();
         source.release(hold.amount());
         accounts.save(source);
-        poster.post(transferId, JournalType.TRANSFER, hold.amount().currency(),
+        PostingResult posted = poster.post(transferId, JournalType.TRANSFER, hold.amount().currency(),
                 List.of(new Movement(hold.accountId(), hold.amount().negate()),
                         new Movement(hold.toAccountId(), hold.amount())));
         hold.settle(now);
         holds.saveResolution(hold);
         Audit.allowed(caller, "ledger.settle", transferId.toString());
-        return new HoldResult(hold, false);
+        return new HoldResult(hold, false, posted.transaction().id());
     }
 
     /** Compensation. Idempotent; never fails for a business reason except releasing an already settled hold. */
@@ -129,9 +132,15 @@ public class HoldService {
     }
 
     @Transactional(readOnly = true)
-    public FundHold get(Caller caller, UUID transferId) {
+    public HoldResult get(Caller caller, UUID transferId) {
         requireLedgerClient(caller, "ledger.hold.read", transferId);
-        return holds.find(transferId).orElseThrow(() -> new HoldNotFoundException(transferId));
+        FundHold hold = holds.find(transferId).orElseThrow(() -> new HoldNotFoundException(transferId));
+        return new HoldResult(hold, true, ledgerTransactionOf(hold));
+    }
+
+    private UUID ledgerTransactionOf(FundHold hold) {
+        return hold.status() == HoldStatus.SETTLED
+                ? journal.findByReference(hold.transferId()).map(t -> t.id()).orElse(null) : null;
     }
 
     /**
@@ -151,24 +160,24 @@ public class HoldService {
         List<Account> locked = lock(probe.accountId(), probe.toAccountId());
         FundHold hold = holds.findForUpdate(transferId).orElseThrow(() -> new HoldNotFoundException(transferId));
         if (hold.status() == HoldStatus.RELEASED) {
-            return new HoldResult(hold, true);
+            return new HoldResult(hold, true, null);
         }
         if (hold.status() == HoldStatus.SETTLED) {
             if (onlyIfExpired) {
-                return new HoldResult(hold, true);
+                return new HoldResult(hold, true, null);
             }
             throw new HoldNotActiveException(transferId, hold.status().name());
         }
         Instant now = clock.instant();
         if (onlyIfExpired && !hold.isExpired(now)) {
-            return new HoldResult(hold, true);
+            return new HoldResult(hold, true, null);
         }
         Account source = locked.stream().filter(a -> a.id().equals(hold.accountId())).findFirst().orElseThrow();
         source.release(hold.amount());
         accounts.save(source);
         hold.release(now);
         holds.saveResolution(hold);
-        return new HoldResult(hold, false);
+        return new HoldResult(hold, false, null);
     }
 
     /** Locks both accounts in ascending id order (the order every money-moving path uses). */
