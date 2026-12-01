@@ -3,8 +3,8 @@
 #
 # Runs the REAL account, transfer and notification services against the local stack (`make up`) and walks through
 # the failure scenarios of the brief, printing PASS/FAIL for each. It starts and stops only the processes it
-# launches itself. Prerequisites: `make up`, the three jars built (`./mvnw -DskipTests package` in each service),
-# and curl, jq, psql, aws, uuidgen on the PATH.
+# launches itself. Every API call carries a REAL access token from the local Keycloak. Prerequisites: `make up`,
+# `make build`, and curl, jq, psql, aws, uuidgen on the PATH.
 #
 #   scripts/demo-events.sh
 set -u
@@ -12,10 +12,12 @@ cd "$(dirname "$0")/.."
 
 [ -f .env ] || { echo "Missing .env: run 'make up' first"; exit 2; }
 export NEXTBANK_DB_PASSWORD="$(grep '^NEXTBANK_DB_PASSWORD' .env | cut -d= -f2)"
+export TRANSFER_CLIENT_SECRET="$(grep '^TRANSFER_CLIENT_SECRET' .env | cut -d= -f2)"   # the transfer service authenticates itself with it
 export PGPASSWORD="$NEXTBANK_DB_PASSWORD"
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=eu-west-1 AWS_PAGER=""
 
 ACC=http://127.0.0.1:8080; TRF=http://127.0.0.1:8081; MAIL=http://127.0.0.1:8025/api/v1
+KC=http://127.0.0.1:8180
 SQS_ENDPOINT=http://127.0.0.1:4566
 QUEUE=nextbank-notification-events
 Q_URL=$SQS_ENDPOINT/000000000000/$QUEUE
@@ -51,22 +53,26 @@ mails_are() { [ "$(mail_count "$1")" = "$2" ]; }
 dlq_depth() { sqs get-queue-attributes --queue-url "$DLQ_URL" --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text; }
 owners_known() { [ "$(db notification_svc notification_db "select count(*) from account_owner where account_id in ('$1','$2')")" = 2 ]; }
 unpublished() { db "$1" "$2" "select count(*) from outbox_event where published_at is null"; }
-status_of() { curl -s "$TRF/api/v1/transfers/$1" | jq -r .status; }
+tok() { scripts/kc-token.sh user "$1"; }                       # a fresh access token (they last 5 minutes)
+sub() { scripts/kc-token.sh claims "$(tok "$1")" | jq -r .sub; } # the customer id of a Keycloak user = its token subject
+bearer() { echo "Authorization: Bearer $(tok "$1")"; }
+status_of() { curl -s -H "$(bearer ops)" "$TRF/api/v1/transfers/$1" | jq -r .status; }
 is_status() { [ "$(status_of "$1")" = "$2" ]; }
 dlq_has() { [ "$(dlq_depth)" -ge "$1" ]; }
 dlq_is() { [ "$(dlq_depth)" = "$1" ]; }
-new_account() { curl -s -X POST $ACC/api/v1/accounts -H 'Content-Type: application/json' \
+new_account() { curl -s -X POST $ACC/api/v1/accounts -H 'Content-Type: application/json' -H "$(bearer ops)" \
                   -d "{\"customerId\":\"$1\",\"currency\":\"EUR\"}" | jq -r .id; }
-fund() { curl -s -o /dev/null -X POST "$ACC/api/v1/accounts/$1/fundings" -H 'Content-Type: application/json' \
+fund() { curl -s -o /dev/null -X POST "$ACC/api/v1/accounts/$1/fundings" -H 'Content-Type: application/json' -H "$(bearer ops)" \
            -H "Idempotency-Key: $(uuidgen)" -d "{\"amount\":{\"amount\":\"$2\",\"currency\":\"EUR\"}}"; }
 transfer() { curl -s -X POST $TRF/api/v1/transfers -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
-               -H "X-Correlation-Id: ${4:-demo}" \
+               -H "$(bearer "${5:-alice}")" -H "X-Correlation-Id: ${4:-demo}" \
                -d "{\"fromAccountId\":\"$1\",\"toAccountId\":\"$2\",\"amount\":{\"amount\":\"$3\",\"currency\":\"EUR\"}}" | jq -r .id; }
 envelope() { # type data-json
   jq -nc --arg id "$(uuidgen)" --arg t "$1" --argjson d "$2" \
      '{eventId:$id,eventType:$t,eventVersion:1,source:"demo",occurredAt:"2026-11-30T12:00:00Z",data:$d}'; }
 
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # everything this run publishes is newer than this
+curl -s -m 3 "$KC/realms/nextbank/.well-known/openid-configuration" | grep -q issuer || { echo "Keycloak is not running at $KC: run 'make up'"; exit 2; }
 step "0. Starting the three services (profile 'local')"
 sqs purge-queue --queue-url "$DLQ_URL" >/dev/null 2>&1; sqs purge-queue --queue-url "$Q_URL" >/dev/null 2>&1
 curl -s -X DELETE "$MAIL/messages" >/dev/null
@@ -75,7 +81,7 @@ for s in "account $ACC" "transfer $TRF" "notification http://127.0.0.1:8082"; do
   set -- $s; up "$2" && echo "   $1-service is UP" || { echo "   $1-service FAILED to start; see $LOG/$1.log"; exit 1; }
 done
 
-PAYER=$(uuidgen); PAYEE=$(uuidgen)
+PAYER=$(sub alice); PAYEE=$(sub bob)   # real Keycloak identities: alice pays, bob receives
 A=$(new_account "$PAYER"); B=$(new_account "$PAYEE"); fund "$A" 100.00
 step "1. Happy path: account events build the owner projection, a transfer is emailed to both parties"
 until_true 30 owners_known "$A" "$B" && ok "AccountOpened events reached the notification service" || bad "projection not built"
@@ -131,10 +137,10 @@ until_true 60 mails_are "$PAYEE" $((BEFORE+1)) && ok "the queued event was deliv
 
 step "7. Broker outage: the AWS emulator is stopped; business keeps working, events wait in the outboxes"
 docker compose stop aws >/dev/null 2>&1
-C3=$(uuidgen); C4=$(uuidgen)
+C3=$(sub carol); C4=$(sub dave)
 N1=$(new_account "$C3"); N2=$(new_account "$C4"); fund "$N1" 50.00
 [ -n "$N1" ] && ok "accounts can still be opened while the broker is DOWN" || bad "account creation failed"
-T5=$(transfer "$N1" "$N2" 20.00 demo-broker-down)
+T5=$(transfer "$N1" "$N2" 20.00 demo-broker-down carol)
 until_true 30 is_status "$T5" COMPLETED && ok "transfers still complete while the broker is DOWN" || bad "transfer blocked by broker outage"
 sleep 3
 echo "   unpublished events waiting: account_outbox=$(unpublished account_svc account_db) transfer_outbox=$(unpublished transfer_svc transfer_db)"
@@ -151,9 +157,9 @@ step "8. Lost fan-out: SNS accepts messages for a topic with NO subscribers and 
 echo "   ...removing every subscription (simulates a topic whose subscription is missing or was deleted)"
 for sub in $(aws --endpoint-url $SQS_ENDPOINT sns list-subscriptions --query 'Subscriptions[].SubscriptionArn' --output text); do
   aws --endpoint-url $SQS_ENDPOINT sns unsubscribe --subscription-arn "$sub" >/dev/null; done
-C5=$(uuidgen); C6=$(uuidgen)
+C5=$(sub erin); C6=$(sub frank)
 M1=$(new_account "$C5"); M2=$(new_account "$C6"); fund "$M1" 40.00
-T6=$(transfer "$M1" "$M2" 15.00 demo-lost-fanout)
+T6=$(transfer "$M1" "$M2" 15.00 demo-lost-fanout erin)
 until_true 30 is_status "$T6" COMPLETED && ok "transfer COMPLETED"
 until_true 60 bash -c "[ \"\$(psql -h 127.0.0.1 -U transfer_svc -d transfer_db -Atc \"select count(*) from outbox_event where published_at is null\")\" = 0 ]" \
   && ok "outbox considers every event PUBLISHED (the broker accepted them)" || bad "outbox not drained"
