@@ -1,6 +1,7 @@
 package com.nextbank.transfer.adapter.out.persistence;
 
 import com.nextbank.transfer.application.ClaimedTransfer;
+import com.nextbank.transfer.application.TransferCursor;
 import com.nextbank.transfer.application.port.TransferRepository;
 import com.nextbank.transfer.domain.FailureCode;
 import com.nextbank.transfer.domain.Money;
@@ -69,6 +70,21 @@ class JdbcTransferRepository implements TransferRepository {
         return jdbc.sql("select " + COLUMNS + " from transfer where initiated_by = :initiator and idempotency_key = :key")
                 .param("initiator", initiatedBy).param("key", key)
                 .query((rs, i) -> map(rs)).optional();
+    }
+
+    @Override
+    public List<Transfer> findPage(UUID initiatedBy, TransferCursor after, int limit) {
+        // (created_at, id) is a total order, so the keyset never skips or repeats a row even when times are equal
+        return jdbc.sql("select " + COLUMNS + " " + """
+                 from transfer
+                 where (cast(:by as uuid) is null or initiated_by = :by)
+                   and (cast(:ct as timestamptz) is null or (created_at, id) < (:ct, :cid))
+                 order by created_at desc, id desc
+                 limit :limit""")
+                .param("by", initiatedBy, java.sql.Types.OTHER)
+                .param("ct", after == null ? null : utc(after.createdAt()), java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("cid", after == null ? null : after.id(), java.sql.Types.OTHER)
+                .param("limit", limit).query((rs, i) -> map(rs)).list();
     }
 
     @Override

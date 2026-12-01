@@ -1,6 +1,7 @@
 package com.nextbank.transfer.application.port;
 
 import com.nextbank.transfer.application.ClaimedTransfer;
+import com.nextbank.transfer.application.TransferCursor;
 import com.nextbank.transfer.domain.FailureCode;
 import com.nextbank.transfer.domain.SagaStep;
 import com.nextbank.transfer.domain.Transfer;
@@ -23,6 +24,13 @@ public interface TransferRepository {
 
     /** Idempotency keys are scoped to the initiator: the same key from two users identifies two different transfers. */
     Optional<Transfer> findByIdempotencyKey(UUID initiatedBy, UUID key);
+
+    /**
+     * Transfers newest first, strictly after {@code after} (null = from the newest).
+     *
+     * @param initiatedBy only this user's transfers, or null for everyone's (operators only)
+     */
+    List<Transfer> findPage(UUID initiatedBy, TransferCursor after, int limit);
 
     /** Leases up to {@code max} due PENDING transfers. Concurrent callers never receive the same row. */
     List<ClaimedTransfer> claimDue(int max, Instant now, Duration lease);

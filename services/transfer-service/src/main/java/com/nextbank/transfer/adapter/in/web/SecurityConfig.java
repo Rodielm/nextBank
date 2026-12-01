@@ -32,7 +32,7 @@ class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // only a customer moves money, and only their own
                         .requestMatchers(HttpMethod.POST, "/api/v1/transfers").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/transfers/*").hasAnyRole("CUSTOMER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/transfers", "/api/v1/transfers/*").hasAnyRole("CUSTOMER", "ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o
                         .jwt(j -> j.jwtAuthenticationConverter(authenticationConverter()))

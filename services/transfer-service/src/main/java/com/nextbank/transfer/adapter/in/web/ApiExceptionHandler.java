@@ -1,6 +1,7 @@
 package com.nextbank.transfer.adapter.in.web;
 
 import com.nextbank.transfer.application.IdempotencyConflictException;
+import com.nextbank.transfer.application.InvalidPageRequestException;
 import com.nextbank.transfer.application.TransferNotFoundException;
 import com.nextbank.transfer.application.security.ForbiddenException;
 import com.nextbank.transfer.domain.InvalidMoneyException;
@@ -40,6 +41,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     ProblemDetail forbidden(ForbiddenException e) {
         return problem(HttpStatus.FORBIDDEN, "forbidden", "Forbidden", e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidPageRequestException.class)
+    ProblemDetail badPage(InvalidPageRequestException e) {
+        return problem(HttpStatus.BAD_REQUEST, "invalid-request", "Invalid request", e.getMessage());
     }
 
     @ExceptionHandler(TransferNotFoundException.class)

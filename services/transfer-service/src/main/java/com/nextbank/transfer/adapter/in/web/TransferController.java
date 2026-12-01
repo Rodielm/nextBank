@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Thin adapter. The transfer is accepted asynchronously: 202 now, the outcome via the status resource. */
@@ -49,6 +50,16 @@ class TransferController {
         return ResponseEntity.status(result.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .location(URI.create("/api/v1/transfers/" + result.transfer().id()))
                 .body(toResponse(result.transfer()));
+    }
+
+    @GetMapping
+    @Operation(summary = "List my transfers, newest first (an operator may pass initiatedBy, or omit it for everyone)")
+    TransferPageResponse list(@RequestParam(required = false) UUID initiatedBy,
+            @RequestParam(required = false) Integer limit, @RequestParam(required = false) String cursor,
+            @AuthenticationPrincipal Jwt jwt) {
+        var page = queries.list(JwtCallers.from(jwt), initiatedBy, CursorCodec.decode(cursor), limit);
+        return new TransferPageResponse(page.items().stream().map(TransferController::toResponse).toList(),
+                page.next() == null ? null : CursorCodec.encode(page.next()));
     }
 
     @GetMapping("/{transferId}")
