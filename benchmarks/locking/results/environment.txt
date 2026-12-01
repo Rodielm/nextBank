@@ -1,0 +1,11 @@
+date: 2026-12-01T14:52:51Z
+cpu: 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+cores/threads: 4 / 8
+ram: 15 GiB
+kernel: Linux 7.2.15-4-omarchy
+docker: Docker version 29.9.2, build a82e528901
+java: openjdk version "21.0.10" 2026-01-20 LTS
+governor: powersave
+power-profile: balanced
+git: 6c90ab0
+load-before: 3.79 3.79 2.54
