@@ -47,5 +47,8 @@ demo-saga: ## Risk-reviewed transfers on the real services: reserve, assess, set
 e2e: ## Browser end-to-end test of the Angular app on the real services (needs `make up`, `make build`, and npm ci + playwright install in frontend/)
 	./scripts/e2e-frontend.sh
 
+bench-locking: ## A-08 locking benchmark, full profile (~35 min, needs Docker; results in benchmarks/locking/results)
+	cd benchmarks/locking && ./mvnw -q -DskipTests package && java -jar target/locking-benchmark.jar --profile full --out results
+
 run: ## Run the five services and the web app in this terminal (needs `make up` and `make build`); Ctrl-C stops them
 	./scripts/run-local.sh
