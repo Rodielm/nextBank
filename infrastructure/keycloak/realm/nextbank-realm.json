@@ -1,0 +1,88 @@
+{
+  "realm": "nextbank",
+  "enabled": true,
+  "displayName": "nextBank (educational, simulated money)",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "defaultSignatureAlgorithm": "RS256",
+  "roles": {
+    "realm": [
+      { "name": "customer", "description": "A bank customer: acts on their own accounts and transfers only" },
+      { "name": "admin", "description": "Bank operator: administrative operations, simulated funding, read access" },
+      { "name": "ledger-client", "description": "Service role: may call the internal ledger API (assigned to service accounts only)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "nextbank-web",
+      "name": "nextBank web application (Angular, planned)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:4200/*", "http://127.0.0.1:8765/callback"],
+      "webOrigins": ["http://127.0.0.1:4200"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } },
+        { "name": "audience-transfer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } }
+      ]
+    },
+    {
+      "clientId": "nextbank-demo-cli",
+      "name": "DEV ONLY: password grant for scripts and tests. Never enable this in a real environment.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocolMappers": [
+        { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } },
+        { "name": "audience-transfer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } }
+      ]
+    },
+    {
+      "clientId": "transfer-service",
+      "name": "Transfer Service (calls the internal ledger API with client credentials)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${TRANSFER_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } }
+      ]
+    }
+  ],
+  "users": [
+    { "username": "alice", "enabled": true, "email": "alice@customers.nextbank.test", "emailVerified": true,
+      "firstName": "Alice", "lastName": "Example",
+      "credentials": [ { "type": "password", "value": "${NEXTBANK_DEMO_PASSWORD}", "temporary": false } ],
+      "realmRoles": ["customer"] },
+    { "username": "bob", "enabled": true, "email": "bob@customers.nextbank.test", "emailVerified": true,
+      "firstName": "Bob", "lastName": "Example",
+      "credentials": [ { "type": "password", "value": "${NEXTBANK_DEMO_PASSWORD}", "temporary": false } ],
+      "realmRoles": ["customer"] },
+    { "username": "ops", "enabled": true, "email": "ops@nextbank.test", "emailVerified": true,
+      "firstName": "Bank", "lastName": "Operator",
+      "credentials": [ { "type": "password", "value": "${NEXTBANK_DEMO_PASSWORD}", "temporary": false } ],
+      "realmRoles": ["admin"] },
+    { "username": "service-account-transfer-service", "enabled": true, "serviceAccountClientId": "transfer-service",
+      "realmRoles": ["ledger-client"] }
+  ]
+}

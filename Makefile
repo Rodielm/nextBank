@@ -1,10 +1,13 @@
 .PHONY: env up down reset ps aws-init build test demo
 
-env: ## Generate a local .env with random dev passwords (never committed)
-	@test -f .env && echo ".env already exists" || { \
-	  printf "POSTGRES_PASSWORD=%s\nNEXTBANK_DB_PASSWORD=%s\n" \
-	    "$$(openssl rand -hex 16)" "$$(openssl rand -hex 16)" > .env; \
-	  chmod 600 .env; echo ".env created"; }
+ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
+
+env: ## Create or complete .env with random dev secrets (never committed; existing values are kept)
+	@touch .env
+	@chmod 600 .env
+	@for v in $(ENV_VARS); do \
+	  grep -q "^$$v=" .env || { echo "$$v=$$(openssl rand -hex 16)" >> .env; echo "generated $$v"; }; \
+	done
 
 up: env ## Start local infrastructure and create the messaging topology
 	docker compose up -d --wait

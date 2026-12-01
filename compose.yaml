@@ -51,6 +51,35 @@ services:
         limits:
           memory: 512m
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    # start-dev: H2 database inside the container, plain HTTP on loopback. Development only; state is lost on `down`.
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run 'make env' first}
+      KC_HEALTH_ENABLED: "true"
+      # Pin the public URL so the token issuer is always http://127.0.0.1:8180/realms/nextbank, whoever asks.
+      KC_HOSTNAME: http://127.0.0.1:8180
+      # Substituted into the realm template at import time, so no secret is stored in the repository.
+      TRANSFER_CLIENT_SECRET: ${TRANSFER_CLIENT_SECRET:?run 'make env' first}
+      NEXTBANK_DEMO_PASSWORD: ${NEXTBANK_DEMO_PASSWORD:?run 'make env' first}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infrastructure/keycloak/realm:/opt/keycloak/data/import:ro
+      - ./infrastructure/keycloak/healthcheck.sh:/opt/healthcheck.sh:ro
+    healthcheck:
+      test: ["CMD", "bash", "/opt/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
 volumes:
   postgres-data:
   floci-data:
