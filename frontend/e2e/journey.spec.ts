@@ -1,4 +1,5 @@
 import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
+import { resolve } from 'node:path';
 
 /**
  * The whole product through a REAL browser: Keycloak login (Authorization Code + PKCE), the Angular app, the dev proxy,
@@ -6,11 +7,24 @@ import { Browser, BrowserContext, Page, expect, test } from '@playwright/test';
  */
 const PASSWORD = process.env['NEXTBANK_DEMO_PASSWORD'] ?? '';
 const RUN = Date.now().toString(36);
+/** `SCREENSHOTS=1` also saves the pictures used by the README into assets/screenshots (see scripts/e2e-frontend.sh). */
+const SHOTS = process.env['SCREENSHOTS'] ? resolve(process.cwd(), '..', 'assets', 'screenshots') : '';
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
+}
 
 async function signIn(browser: Browser, username: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  await page.setViewportSize({ width: 1100, height: 720 });
   await page.goto('/');
+  await expect(page.locator('#username')).toBeVisible();
+  if (username === 'alice') {
+    await shot(page, '01-sign-in');
+  }
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
@@ -70,6 +84,7 @@ test('a customer registers, an operator funds them, and money moves, is refused 
   await ops.page.getByLabel('Amount (EUR)').fill('20000.00');
   await ops.page.getByRole('button', { name: 'Add money' }).last().click();
   await expect(ops.page.getByRole('row').filter({ hasText: aliceAccount })).toContainText('20000.00 EUR');
+  await shot(ops.page, '05-operator-accounts');
 
   // --- a small transfer takes the plain path and completes
   await send(alice.page, aliceAccount, bobAccount, '25.00');
@@ -78,6 +93,7 @@ test('a customer registers, an operator funds them, and money moves, is refused 
   // --- a large transfer is reserved, reviewed by risk and settled
   await send(alice.page, aliceAccount, bobAccount, '1500.00');
   await expect(alice.page.getByRole('status')).toContainText('Completed');
+  await shot(alice.page, '03-transfer-completed');
 
   // --- balances moved exactly once
   await alice.page.goto(`/accounts/${aliceAccount}`);
@@ -89,6 +105,7 @@ test('a customer registers, an operator funds them, and money moves, is refused 
   await send(alice.page, aliceAccount, bobAccount, '10000.01');
   await expect(alice.page.getByRole('status')).toContainText('Failed');
   await expect(alice.page.getByRole('status')).toContainText('not approved by our security checks');
+  await shot(alice.page, '04-transfer-refused');
   await alice.page.goto(`/accounts/${aliceAccount}`);
   await expect(alice.page.locator('dl.summary')).toContainText('18475.00 EUR');
 
@@ -99,6 +116,10 @@ test('a customer registers, an operator funds them, and money moves, is refused 
   // --- the list shows what happened, newest first
   await alice.page.goto('/transfers');
   await expect(alice.page.locator('tbody tr').first()).toContainText('FAILED');
+  await alice.page.goto('/');
+  await expect(alice.page.getByRole('heading', { name: 'Your accounts' })).toBeVisible();
+  await expect(alice.page.locator('.cards li').first()).toBeVisible();
+  await shot(alice.page, '02-dashboard');
 
   // --- a customer cannot open operator screens (and the server would refuse the calls anyway)
   await alice.page.goto('/admin/customers');

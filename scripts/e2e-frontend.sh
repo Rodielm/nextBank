@@ -8,6 +8,7 @@
 # Prerequisites: `make up`, `make build`, and `npm ci` + `npx playwright install chromium` in frontend/.
 #
 #   scripts/e2e-frontend.sh
+#   SCREENSHOTS=1 scripts/e2e-frontend.sh   # also refreshes the pictures in assets/screenshots used by the README
 set -u
 cd "$(dirname "$0")/.."
 
