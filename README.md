@@ -62,6 +62,9 @@ deployed independently. Services never read each other's tables; they talk throu
 - Account lifecycle, simulated funding, and **atomic transfers in one local ACID transaction** (accounts locked in a
   fixed order, so opposing transfers cannot deadlock). Idempotent by reference.
 - REST API with RFC 9457 problem documents, keyset pagination, OpenAPI.
+- Listings for a client: `GET /api/v1/accounts` (own accounts, with balance, reserved and available; an operator
+  names the customer) and, in the Transfer Service, `GET /api/v1/transfers` (own transfers, newest first). A customer
+  asking for someone else's is refused, never answered with an empty list.
 - Publishes `AccountOpened` through a **transactional outbox**.
 
 **Risk Service** — decides whether a large transfer may proceed (internal API, own service identity).

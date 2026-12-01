@@ -8,6 +8,8 @@ import com.nextbank.account.domain.AccountStatus;
 import com.nextbank.account.domain.CustomerId;
 import com.nextbank.account.domain.Money;
 import java.util.Currency;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -54,6 +56,14 @@ class AccountPersistenceAdapter implements AccountRepository {
     @Override
     public Optional<CustomerId> findOwner(AccountId id) {
         return jpa.findOwnerId(id.value()).map(CustomerId::new);
+    }
+
+    @Override
+    public List<Account> findByCustomer(CustomerId customer, AccountId after, int limit) {
+        var page = PageRequest.of(0, limit);
+        var rows = after == null ? jpa.findByCustomerIdOrderById(customer.value(), page)
+                : jpa.findByCustomerIdAndIdGreaterThanOrderById(customer.value(), after.value(), page);
+        return rows.stream().map(AccountPersistenceAdapter::toDomain).toList();
     }
 
     private static Account toDomain(AccountJpaEntity e) {

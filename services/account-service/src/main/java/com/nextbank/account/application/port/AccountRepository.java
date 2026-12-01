@@ -4,6 +4,7 @@ import com.nextbank.account.domain.Account;
 import com.nextbank.account.domain.AccountId;
 import com.nextbank.account.domain.CustomerId;
 import java.util.Currency;
+import java.util.List;
 import java.util.Optional;
 
 /** Outbound port: persistence of the Account aggregate. */
@@ -28,4 +29,7 @@ public interface AccountRepository {
      * or has no owner (the FUNDING account). Used to authorise before taking row locks.
      */
     Optional<CustomerId> findOwner(AccountId id);
+
+    /** The accounts of one customer ordered by id, strictly after {@code after} (null = from the start). */
+    List<Account> findByCustomer(CustomerId customer, AccountId after, int limit);
 }

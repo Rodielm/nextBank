@@ -55,6 +55,17 @@ class AccountController {
         return ResponseEntity.created(URI.create("/api/v1/accounts/" + account.id())).body(mapper.toResponse(account));
     }
 
+    @GetMapping
+    @Operation(summary = "List my accounts (an operator passes customerId). Keyset pagination by id")
+    AccountPageResponse list(@Parameter(description = "Operators only: whose accounts") @RequestParam(required = false) UUID customerId,
+            @Parameter(description = "Id of the last account of the previous page") @RequestParam(required = false) UUID after,
+            @Parameter(description = "1-100, default 20") @RequestParam(required = false) Integer limit,
+            @AuthenticationPrincipal Jwt jwt) {
+        var page = queries.list(JwtCallers.from(jwt), customerId, after == null ? null : new AccountId(after), limit);
+        return new AccountPageResponse(page.items().stream().map(mapper::toResponse).toList(),
+                page.next() == null ? null : page.next().value());
+    }
+
     @GetMapping("/{accountId}")
     @Operation(summary = "Get an account with its current balance")
     AccountResponse get(@PathVariable UUID accountId, @AuthenticationPrincipal Jwt jwt) {
