@@ -1,22 +1,33 @@
 package com.nextbank.transfer.config;
 
 import com.nextbank.transfer.adapter.out.ledger.OAuth2ServiceTokenProvider;
+import com.nextbank.transfer.adapter.out.ledger.RestHoldClient;
 import com.nextbank.transfer.adapter.out.ledger.RestLedgerClient;
+import com.nextbank.transfer.adapter.out.remote.InternalApi;
+import com.nextbank.transfer.adapter.out.risk.RestRiskClient;
 import com.nextbank.transfer.adapter.out.ledger.ServiceTokenProvider;
+import com.nextbank.transfer.application.LedgerUnavailableException;
+import com.nextbank.transfer.application.OutcomeRecorder;
 import com.nextbank.transfer.application.RetryPolicy;
+import com.nextbank.transfer.application.RiskUnavailableException;
+import com.nextbank.transfer.application.SagaOrchestrator;
 import com.nextbank.transfer.application.TransferInitiationService;
 import com.nextbank.transfer.application.TransferProcessor;
 import com.nextbank.transfer.application.TransferQueryService;
 import com.nextbank.transfer.application.port.EventPublisher;
+import com.nextbank.transfer.application.port.HoldClient;
+import com.nextbank.transfer.application.port.RiskClient;
 import com.nextbank.transfer.application.port.LedgerClient;
 import com.nextbank.transfer.application.port.TransactionRunner;
 import com.nextbank.transfer.application.port.TransferRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import com.nextbank.transfer.domain.Money;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,8 +57,11 @@ class ApplicationConfig {
     }
 
     @Bean
-    TransferInitiationService transferInitiationService(TransferRepository repository, Clock clock) {
-        return new TransferInitiationService(repository, clock);
+    TransferInitiationService transferInitiationService(TransferRepository repository, Clock clock,
+            @Value("${nextbank.transfer.risk-review-threshold:1000.00}") String threshold) {
+        // blank = the saga is off and every transfer takes the single-transaction path
+        Money riskReviewThreshold = threshold.isBlank() ? null : Money.of(threshold.strip(), "EUR");
+        return new TransferInitiationService(repository, clock, riskReviewThreshold);
     }
 
     @Bean
@@ -62,10 +76,17 @@ class ApplicationConfig {
     }
 
     @Bean
+    SagaOrchestrator sagaOrchestrator(TransferRepository repository, HoldClient holds, RiskClient risk,
+            TransactionRunner transactions, EventPublisher events, RetryPolicy retryPolicy, Clock clock) {
+        return new SagaOrchestrator(repository, holds, risk,
+                new OutcomeRecorder(repository, transactions, events, retryPolicy, clock), clock);
+    }
+
+    @Bean
     TransferProcessor transferProcessor(TransferRepository repository, LedgerClient ledger,
             TransactionRunner transactions, EventPublisher events, RetryPolicy retryPolicy, Clock clock, @Value("${nextbank.transfer.processor.batch-size:20}") int batchSize,
-            @Value("${nextbank.transfer.processor.lease:30s}") Duration lease) {
-        return new TransferProcessor(repository, ledger, transactions, events, retryPolicy, clock, batchSize, lease);
+            @Value("${nextbank.transfer.processor.lease:30s}") Duration lease, SagaOrchestrator saga) {
+        return new TransferProcessor(repository, ledger, transactions, events, retryPolicy, clock, batchSize, lease, saga);
     }
 
     @Bean
@@ -75,15 +96,33 @@ class ApplicationConfig {
             @Value("${nextbank.ledger.circuit-breaker.failure-rate-threshold:50}") float failureRate,
             @Value("${nextbank.ledger.circuit-breaker.open-duration:10s}") Duration openDuration,
             @Value("${nextbank.ledger.circuit-breaker.half-open-calls:3}") int halfOpenCalls) {
+        return breaker("ledger", LedgerUnavailableException.class, windowSize, minimumCalls, failureRate, openDuration,
+                halfOpenCalls);
+    }
+
+    /** Its own circuit: the risk service being down must not stop plain transfers, nor the other way round. */
+    @Bean
+    CircuitBreaker riskCircuitBreaker(
+            @Value("${nextbank.risk.circuit-breaker.window-size:10}") int windowSize,
+            @Value("${nextbank.risk.circuit-breaker.minimum-calls:5}") int minimumCalls,
+            @Value("${nextbank.risk.circuit-breaker.failure-rate-threshold:50}") float failureRate,
+            @Value("${nextbank.risk.circuit-breaker.open-duration:10s}") Duration openDuration,
+            @Value("${nextbank.risk.circuit-breaker.half-open-calls:3}") int halfOpenCalls) {
+        return breaker("risk", RiskUnavailableException.class, windowSize, minimumCalls, failureRate, openDuration,
+                halfOpenCalls);
+    }
+
+    private static CircuitBreaker breaker(String name, Class<? extends Throwable> failure, int windowSize,
+            int minimumCalls, float failureRate, Duration openDuration, int halfOpenCalls) {
         CircuitBreakerConfig config = CircuitBreakerConfig.custom()
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(windowSize).minimumNumberOfCalls(minimumCalls)
                 .failureRateThreshold(failureRate).waitDurationInOpenState(openDuration)
                 .permittedNumberOfCallsInHalfOpenState(halfOpenCalls)
                 // only "no definitive answer" counts as a failure; business refusals are healthy responses
-                .recordExceptions(com.nextbank.transfer.application.LedgerUnavailableException.class)
+                .recordExceptions(failure)
                 .build();
-        return CircuitBreaker.of("ledger", config);
+        return CircuitBreaker.of(name, config);
     }
 
     /** HTTP/1.1 and explicit timeouts for every call to the ledger or the identity provider (see RestLedgerClient). */
@@ -122,10 +161,28 @@ class ApplicationConfig {
     @Bean
     LedgerClient ledgerClient(@Value("${nextbank.ledger.base-url}") String baseUrl,
             @Value("${nextbank.ledger.connect-timeout:1s}") Duration connectTimeout,
-            @Value("${nextbank.ledger.read-timeout:3s}") Duration readTimeout, CircuitBreaker breaker,
-            JsonMapper json, ServiceTokenProvider tokens) {
+            @Value("${nextbank.ledger.read-timeout:3s}") Duration readTimeout,
+            @Qualifier("ledgerCircuitBreaker") CircuitBreaker breaker, JsonMapper json, ServiceTokenProvider tokens) {
         JdkClientHttpRequestFactory factory = requestFactory(connectTimeout, readTimeout);
         return new RestLedgerClient(RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build(), breaker,
                 json, tokens);
+    }
+
+    @Bean
+    HoldClient holdClient(@Value("${nextbank.ledger.base-url}") String baseUrl,
+            @Value("${nextbank.ledger.connect-timeout:1s}") Duration connectTimeout,
+            @Value("${nextbank.ledger.read-timeout:3s}") Duration readTimeout,
+            @Qualifier("ledgerCircuitBreaker") CircuitBreaker breaker, JsonMapper json, ServiceTokenProvider tokens) {
+        RestClient http = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory(connectTimeout, readTimeout)).build();
+        return new RestHoldClient(new InternalApi(http, breaker, json, tokens, "ledger", LedgerUnavailableException::new));
+    }
+
+    @Bean
+    RiskClient riskClient(@Value("${nextbank.risk.base-url}") String baseUrl,
+            @Value("${nextbank.risk.connect-timeout:1s}") Duration connectTimeout,
+            @Value("${nextbank.risk.read-timeout:3s}") Duration readTimeout,
+            @Qualifier("riskCircuitBreaker") CircuitBreaker breaker, JsonMapper json, ServiceTokenProvider tokens) {
+        RestClient http = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory(connectTimeout, readTimeout)).build();
+        return new RestRiskClient(new InternalApi(http, breaker, json, tokens, "risk", RiskUnavailableException::new));
     }
 }

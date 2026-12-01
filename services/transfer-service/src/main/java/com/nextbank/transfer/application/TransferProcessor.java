@@ -35,9 +35,20 @@ public class TransferProcessor {
     private final Clock clock;
     private final int batchSize;
     private final Duration lease;
+    private final OutcomeRecorder recorder;
+    private final SagaOrchestrator saga;
 
     public TransferProcessor(TransferRepository transfers, LedgerClient ledger, TransactionRunner transactions,
             EventPublisher events, RetryPolicy retryPolicy, Clock clock, int batchSize, Duration lease) {
+        this(transfers, ledger, transactions, events, retryPolicy, clock, batchSize, lease, null);
+    }
+
+    /** @param saga drives risk-reviewed transfers; null when none can exist (they are then refused loudly) */
+    public TransferProcessor(TransferRepository transfers, LedgerClient ledger, TransactionRunner transactions,
+            EventPublisher events, RetryPolicy retryPolicy, Clock clock, int batchSize, Duration lease,
+            SagaOrchestrator saga) {
+        this.saga = saga;
+        this.recorder = new OutcomeRecorder(transfers, transactions, events, retryPolicy, clock);
         this.transfers = transfers;
         this.ledger = ledger;
         this.transactions = transactions;
@@ -71,6 +82,13 @@ public class TransferProcessor {
             MDC.put("correlationId", claim.correlationId()); // continue the originating request's trace
         }
         try {
+            if (transfer.isRiskReviewed()) {
+                if (saga == null) {
+                    throw new IllegalStateException("Transfer " + transfer.id() + " needs the saga, which is not configured");
+                }
+                saga.run(claim);
+                return;
+            }
             LedgerOutcome outcome;
             try {
                 outcome = ledger.execute(transfer);
@@ -83,30 +101,10 @@ public class TransferProcessor {
                 retryLater(claim, "unexpected " + e.getClass().getSimpleName());
                 return;
             }
-            Instant now = clock.instant();
-            // The outcome and its event are ONE transaction: a transfer can never become COMPLETED/FAILED
-            // without announcing it, nor announce an outcome that was not recorded. Only the current lease
-            // holder gets a true from the compare-and-set, so only it emits the event (no duplicates here).
-            boolean recorded = transactions.inTransaction(() -> switch (outcome) {
-                case LedgerOutcome.Executed e -> {
-                    boolean ok = transfers.recordCompleted(transfer.id(), claim.token(), e.ledgerTransactionId(), now);
-                    if (ok) {
-                        events.publish(new TransferCompleted(UUID.randomUUID(), now, claim.correlationId(),
-                                transfer.id(), transfer.initiatedBy(), transfer.fromAccountId(), transfer.toAccountId(),
-                                transfer.amount(), e.ledgerTransactionId()));
-                    }
-                    yield ok;
-                }
-                case LedgerOutcome.Rejected r -> {
-                    boolean ok = transfers.recordFailed(transfer.id(), claim.token(), r.code(), now);
-                    if (ok) {
-                        events.publish(new TransferFailed(UUID.randomUUID(), now, claim.correlationId(),
-                                transfer.id(), transfer.initiatedBy(), transfer.fromAccountId(), transfer.toAccountId(),
-                                transfer.amount(), r.code()));
-                    }
-                    yield ok;
-                }
-            });
+            boolean recorded = switch (outcome) {
+                case LedgerOutcome.Executed e -> recorder.completed(claim, e.ledgerTransactionId());
+                case LedgerOutcome.Rejected r -> recorder.failed(claim, r.code());
+            };
             if (recorded) {
                 log.info("Transfer {} finished: {}", transfer.id(), outcome);
             } else {
@@ -120,10 +118,6 @@ public class TransferProcessor {
     }
 
     private void retryLater(ClaimedTransfer claim, String reason) {
-        Duration delay = retryPolicy.delayAfter(claim.attempts());
-        Instant now = clock.instant();
-        transfers.reschedule(claim.transfer().id(), claim.token(), now.plus(delay), now);
-        log.warn("Ledger gave no definitive answer for transfer {} (attempt {}): {}. Retrying in {} ms",
-                claim.transfer().id(), claim.attempts(), reason, delay.toMillis());
+        recorder.retryLater(claim, reason);
     }
 }

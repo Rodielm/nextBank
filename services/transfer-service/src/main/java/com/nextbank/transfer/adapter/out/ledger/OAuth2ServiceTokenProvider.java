@@ -26,16 +26,26 @@ public class OAuth2ServiceTokenProvider implements ServiceTokenProvider {
 
     @Override
     public String token() {
+        return token(registrationId);
+    }
+
+    @Override
+    public String token(String registration) {
         OAuth2AuthorizedClient client = manager.authorize(
-                OAuth2AuthorizeRequest.withClientRegistrationId(registrationId).principal(PRINCIPAL).build());
+                OAuth2AuthorizeRequest.withClientRegistrationId(registration).principal(PRINCIPAL).build());
         if (client == null) {
-            throw new IllegalStateException("the identity provider issued no token for " + registrationId);
+            throw new IllegalStateException("the identity provider issued no token for " + registration);
         }
         return client.getAccessToken().getTokenValue();
     }
 
     @Override
     public void invalidate() {
-        clients.removeAuthorizedClient(registrationId, PRINCIPAL);
+        invalidate(registrationId);
+    }
+
+    @Override
+    public void invalidate(String registration) {
+        clients.removeAuthorizedClient(registration, PRINCIPAL);
     }
 }

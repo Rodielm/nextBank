@@ -10,7 +10,8 @@ import java.util.UUID;
 
 /**
  * The transfer lifecycle. It never touches balances: money moves only inside the Account context.
- * States: PENDING -> COMPLETED | FAILED (both terminal). A technical failure is not a state change: the
+ * States: PENDING -> COMPLETED | FAILED (both terminal). A risk-reviewed transfer also carries a {@link SagaStep}
+ * while PENDING (ADR-0013). A technical failure is not a state change: the
  * transfer simply stays PENDING and is retried, because re-executing the ledger command is idempotent.
  */
 public final class Transfer {
@@ -27,10 +28,12 @@ public final class Transfer {
     private FailureCode failureCode;
     private UUID ledgerTransactionId;
     private Instant updatedAt;
+    private SagaStep sagaStep;
+    private FailureCode pendingFailure;
 
     private Transfer(UUID id, UUID idempotencyKey, UUID initiatedBy, String fingerprint, UUID fromAccountId,
             UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode, UUID ledgerTransactionId,
-            Instant createdAt, Instant updatedAt) {
+            Instant createdAt, Instant updatedAt, SagaStep sagaStep, FailureCode pendingFailure) {
         this.id = Objects.requireNonNull(id, "id");
         this.idempotencyKey = Objects.requireNonNull(idempotencyKey, "idempotencyKey");
         this.initiatedBy = Objects.requireNonNull(initiatedBy, "initiatedBy");
@@ -43,11 +46,22 @@ public final class Transfer {
         this.ledgerTransactionId = ledgerTransactionId;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
         this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt");
+        this.sagaStep = sagaStep;
+        this.pendingFailure = pendingFailure;
+        if ((sagaStep == SagaStep.RELEASE) != (pendingFailure != null) && status == TransferStatus.PENDING) {
+            throw new InvalidTransferStateException("A transfer being released needs the failure to record, and only then");
+        }
     }
 
     /** Accepts a new request. Validates what this context can know without asking the ledger. */
     public static Transfer accept(UUID id, UUID idempotencyKey, UUID initiatedBy, UUID fromAccountId,
             UUID toAccountId, Money amount, Instant now) {
+        return accept(id, idempotencyKey, initiatedBy, fromAccountId, toAccountId, amount, now, false);
+    }
+
+    /** @param riskReviewed true to route the transfer through the reserve / assess / settle saga */
+    public static Transfer accept(UUID id, UUID idempotencyKey, UUID initiatedBy, UUID fromAccountId,
+            UUID toAccountId, Money amount, Instant now, boolean riskReviewed) {
         Objects.requireNonNull(amount, "amount");
         if (!amount.isPositive()) {
             throw new NonPositiveAmountException(amount);
@@ -56,14 +70,23 @@ public final class Transfer {
             throw new SameAccountException(fromAccountId);
         }
         return new Transfer(id, idempotencyKey, initiatedBy, fingerprint(fromAccountId, toAccountId, amount),
-                fromAccountId, toAccountId, amount, TransferStatus.PENDING, null, null, now, now);
+                fromAccountId, toAccountId, amount, TransferStatus.PENDING, null, null, now, now,
+                riskReviewed ? SagaStep.RESERVE : null, null);
     }
 
     public static Transfer restore(UUID id, UUID idempotencyKey, UUID initiatedBy, String fingerprint,
             UUID fromAccountId, UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode,
             UUID ledgerTransactionId, Instant createdAt, Instant updatedAt) {
+        return restore(id, idempotencyKey, initiatedBy, fingerprint, fromAccountId, toAccountId, amount, status,
+                failureCode, ledgerTransactionId, createdAt, updatedAt, null, null);
+    }
+
+    public static Transfer restore(UUID id, UUID idempotencyKey, UUID initiatedBy, String fingerprint,
+            UUID fromAccountId, UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode,
+            UUID ledgerTransactionId, Instant createdAt, Instant updatedAt, SagaStep sagaStep,
+            FailureCode pendingFailure) {
         return new Transfer(id, idempotencyKey, initiatedBy, fingerprint, fromAccountId, toAccountId, amount, status,
-                failureCode, ledgerTransactionId, createdAt, updatedAt);
+                failureCode, ledgerTransactionId, createdAt, updatedAt, sagaStep, pendingFailure);
     }
 
     /** Stable digest of the request content, used to tell an exact retry from a reused idempotency key. */
@@ -114,4 +137,9 @@ public final class Transfer {
     public UUID ledgerTransactionId() { return ledgerTransactionId; }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
+    /** The saga step while PENDING (null for a transfer on the plain path, and meaningless once terminal). */
+    public SagaStep sagaStep() { return sagaStep; }
+    /** Set only while RELEASING: the failure to record once the held funds are back. */
+    public FailureCode pendingFailure() { return pendingFailure; }
+    public boolean isRiskReviewed() { return sagaStep != null; }
 }

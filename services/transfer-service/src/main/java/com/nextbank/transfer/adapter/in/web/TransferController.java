@@ -60,6 +60,7 @@ class TransferController {
     private static TransferResponse toResponse(Transfer t) {
         return new TransferResponse(t.id(), t.fromAccountId(), t.toAccountId(),
                 new MoneyDto(t.amount().amount().toPlainString(), t.amount().currency().getCurrencyCode()),
-                t.status(), t.failureCode(), t.ledgerTransactionId(), t.createdAt(), t.updatedAt());
+                t.status(), t.failureCode(), t.ledgerTransactionId(), t.createdAt(), t.updatedAt(),
+                t.status() == com.nextbank.transfer.domain.TransferStatus.PENDING ? t.sagaStep() : null);
     }
 }

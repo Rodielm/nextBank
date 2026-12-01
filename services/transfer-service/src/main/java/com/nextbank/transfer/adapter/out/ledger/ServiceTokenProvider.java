@@ -8,4 +8,14 @@ public interface ServiceTokenProvider {
 
     /** Forget the cached token, e.g. after the ledger answered 401, so the next call fetches a fresh one. */
     void invalidate();
+
+    /** The token for another client registration (e.g. "risk"). By default every registration shares {@link #token()}. */
+    default String token(String registrationId) {
+        return token();
+    }
+
+    /** Drops the cached token of another registration. */
+    default void invalidate(String registrationId) {
+        invalidate();
+    }
 }

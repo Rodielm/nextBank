@@ -4,6 +4,7 @@ import com.nextbank.transfer.application.ClaimedTransfer;
 import com.nextbank.transfer.application.port.TransferRepository;
 import com.nextbank.transfer.domain.FailureCode;
 import com.nextbank.transfer.domain.Money;
+import com.nextbank.transfer.domain.SagaStep;
 import com.nextbank.transfer.domain.Transfer;
 import com.nextbank.transfer.domain.TransferStatus;
 import java.sql.ResultSet;
@@ -28,7 +29,7 @@ class JdbcTransferRepository implements TransferRepository {
 
     private static final String COLUMNS = """
             id, idempotency_key, initiated_by, request_fingerprint, from_account_id, to_account_id, amount, currency,
-            status, failure_code, ledger_transaction_id, created_at, updated_at""";
+            status, failure_code, ledger_transaction_id, created_at, updated_at, saga_step, pending_failure""";
 
     private final JdbcClient jdbc;
 
@@ -45,16 +46,16 @@ class JdbcTransferRepository implements TransferRepository {
         return jdbc.sql("""
                 insert into transfer (id, idempotency_key, initiated_by, request_fingerprint, from_account_id, to_account_id,
                                       amount, currency, status, attempts, next_attempt_at, correlation_id,
-                                      created_at, updated_at)
+                                      created_at, updated_at, saga_step)
                 values (:id, :key, :initiator, :fp, :from, :to, :amount, :currency, 'PENDING', 0, :next, :corr, :created,
-                        :created)
+                        :created, :step)
                 on conflict (initiated_by, idempotency_key) do nothing""")
                 .param("id", t.id()).param("key", t.idempotencyKey()).param("initiator", t.initiatedBy())
                 .param("fp", t.fingerprint())
                 .param("from", t.fromAccountId()).param("to", t.toAccountId())
                 .param("amount", t.amount().amount()).param("currency", t.amount().currency().getCurrencyCode())
                 .param("next", utc(firstAttemptAt)).param("corr", correlationId).param("created", utc(t.createdAt()))
-                .update() == 1;
+                .param("step", t.sagaStep() == null ? null : t.sagaStep().name()).update() == 1;
     }
 
     @Override
@@ -112,6 +113,16 @@ class JdbcTransferRepository implements TransferRepository {
     }
 
     @Override
+    public boolean advanceStep(UUID id, UUID token, SagaStep from, SagaStep to, FailureCode pendingFailure, Instant now) {
+        return jdbc.sql("""
+                update transfer set saga_step = :to, pending_failure = :pending, updated_at = :now
+                 where id = :id and status = 'PENDING' and lock_token = :token and saga_step = :from""")
+                .param("to", to.name()).param("from", from.name())
+                .param("pending", pendingFailure == null ? null : pendingFailure.name())
+                .param("now", utc(now)).param("id", id).param("token", token).update() == 1;
+    }
+
+    @Override
     public boolean reschedule(UUID id, UUID token, Instant nextAttemptAt, Instant now) {
         return jdbc.sql("""
                 update transfer set next_attempt_at = :next, lock_token = null, locked_until = null,
@@ -123,6 +134,8 @@ class JdbcTransferRepository implements TransferRepository {
 
     private static Transfer map(ResultSet rs) throws SQLException {
         String failure = rs.getString("failure_code");
+        String step = rs.getString("saga_step");
+        String pending = rs.getString("pending_failure");
         return Transfer.restore(rs.getObject("id", UUID.class), rs.getObject("idempotency_key", UUID.class),
                 rs.getObject("initiated_by", UUID.class), rs.getString("request_fingerprint"), rs.getObject("from_account_id", UUID.class),
                 rs.getObject("to_account_id", UUID.class),
@@ -130,6 +143,7 @@ class JdbcTransferRepository implements TransferRepository {
                 TransferStatus.valueOf(rs.getString("status")), failure == null ? null : FailureCode.valueOf(failure),
                 rs.getObject("ledger_transaction_id", UUID.class),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+                rs.getObject("updated_at", OffsetDateTime.class).toInstant(),
+                step == null ? null : SagaStep.valueOf(step), pending == null ? null : FailureCode.valueOf(pending));
     }
 }

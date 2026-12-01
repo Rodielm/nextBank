@@ -8,5 +8,9 @@ public enum FailureCode {
     REJECTED_BY_LEDGER,
     /** The initiator does not own the source account (or it does not exist: the two are indistinguishable). */
     NOT_AUTHORIZED,
-    LEDGER_PROTOCOL_ERROR
+    LEDGER_PROTOCOL_ERROR,
+    /** The risk service refused the transfer (saga path). The held funds were released. */
+    RISK_REJECTED,
+    /** The funds were no longer held when the transfer needed them (saga path): the hold expired. */
+    HOLD_EXPIRED
 }

@@ -27,12 +27,16 @@ import org.springframework.test.context.DynamicPropertySource;
         "nextbank.ledger.read-timeout=1s",
         // the breaker has its own tests; here it must never open and distort unrelated scenarios
         "nextbank.ledger.circuit-breaker.window-size=1000",
-        "nextbank.ledger.circuit-breaker.minimum-calls=1000"})
+        "nextbank.ledger.circuit-breaker.minimum-calls=1000",
+        "nextbank.risk.read-timeout=1s",
+        "nextbank.risk.circuit-breaker.window-size=1000",
+        "nextbank.risk.circuit-breaker.minimum-calls=1000"})
 abstract class AbstractIntegrationTest {
 
     @DynamicPropertySource
     static void ledgerUrl(DynamicPropertyRegistry registry) {
         registry.add("nextbank.ledger.base-url", LedgerStub.SERVER::baseUrl);
+        registry.add("nextbank.risk.base-url", RiskStub.SERVER::baseUrl);
         TestJwt.register(registry);
     }
 
@@ -47,5 +51,6 @@ abstract class AbstractIntegrationTest {
         jdbc.execute("truncate table transfer");
         jdbc.execute("truncate table outbox_event");
         LedgerStub.reset();
+        RiskStub.SERVER.resetAll();
     }
 }

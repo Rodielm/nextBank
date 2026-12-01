@@ -5,6 +5,7 @@ import com.nextbank.transfer.application.security.Audit;
 import com.nextbank.transfer.application.security.Caller;
 import com.nextbank.transfer.application.security.ForbiddenException;
 import com.nextbank.transfer.application.security.Role;
+import com.nextbank.transfer.domain.Money;
 import com.nextbank.transfer.domain.Transfer;
 import java.time.Clock;
 import java.util.UUID;
@@ -17,10 +18,20 @@ public class TransferInitiationService {
 
     private final TransferRepository transfers;
     private final Clock clock;
+    private final Money riskReviewThreshold;
 
     public TransferInitiationService(TransferRepository transfers, Clock clock) {
+        this(transfers, clock, null);
+    }
+
+    /**
+     * @param riskReviewThreshold transfers of at least this amount take the reserve / assess / settle saga
+     *        (ADR-0013); null disables the saga. Decided here, once, and stored with the transfer.
+     */
+    public TransferInitiationService(TransferRepository transfers, Clock clock, Money riskReviewThreshold) {
         this.transfers = transfers;
         this.clock = clock;
+        this.riskReviewThreshold = riskReviewThreshold;
     }
 
     /**
@@ -37,7 +48,7 @@ public class TransferInitiationService {
         }
         var now = clock.instant();
         Transfer candidate = Transfer.accept(UUID.randomUUID(), idempotencyKey, caller.subject(),
-                command.fromAccountId(), command.toAccountId(), command.amount(), now);
+                command.fromAccountId(), command.toAccountId(), command.amount(), now, needsRiskReview(command.amount()));
 
         // INSERT ... ON CONFLICT DO NOTHING: concurrent duplicates cannot both win, and nobody sees an exception
         if (transfers.insertIfAbsent(candidate, now, command.correlationId())) {
@@ -51,5 +62,10 @@ public class TransferInitiationService {
             throw new IdempotencyConflictException(idempotencyKey);
         }
         return new InitiationResult(existing, false);
+    }
+
+    private boolean needsRiskReview(Money amount) {
+        return riskReviewThreshold != null && amount.currency().equals(riskReviewThreshold.currency())
+                && amount.compareTo(riskReviewThreshold) >= 0;
     }
 }
