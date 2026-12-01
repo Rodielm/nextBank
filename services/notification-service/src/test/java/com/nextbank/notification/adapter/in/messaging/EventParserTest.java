@@ -33,6 +33,23 @@ class EventParserTest {
     }
 
     @Test
+    void understandsBothCustomerContracts() throws Exception {
+        var registered = (ReceivedEvent.CustomerContactLearned) parser.parse(golden("CustomerRegistered"));
+        assertThat(registered.customerId()).isEqualTo(UUID.fromString("6f1c2f0e-0a56-4a1e-9d58-3b1a1a1a1a1a"));
+        assertThat(registered.email()).isEqualTo("alice@example.test");
+        var changed = (ReceivedEvent.CustomerContactLearned) parser.parse(golden("CustomerEmailChanged"));
+        assertThat(changed.email()).isEqualTo("alice@new-domain.test");
+        assertThat(changed.occurredAt()).isAfterOrEqualTo(registered.occurredAt());
+    }
+
+    @Test
+    void aCustomerEventWithoutAnEmailIsPoison() throws Exception {
+        String broken = golden("CustomerRegistered").replaceAll("\"email\": \"[^\"]*\"", "\"email\": \"\"");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> parser.parse(broken))
+                .isInstanceOf(com.nextbank.notification.domain.MalformedEventException.class);
+    }
+
+    @Test
     void understandsTheTransferCompletedContract() throws Exception {
         var e = (ReceivedEvent.TransferCompleted) parser.parse(golden("TransferCompleted"));
         assertThat(e.transferId()).isEqualTo(UUID.fromString("a526dcc4-c4ab-4447-9b6c-8c70357095aa"));
@@ -73,9 +90,9 @@ class EventParserTest {
 
     @Test
     void anUnknownEventTypeIsIgnoredNotRejected() {
-        var e = parser.parse("{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"CustomerRegistered\",\"eventVersion\":1}");
+        var e = parser.parse("{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"LoyaltyPointsAwarded\",\"eventVersion\":1}");
         assertThat(e).isInstanceOfSatisfying(ReceivedEvent.Ignored.class,
-                i -> assertThat(i.eventType()).isEqualTo("CustomerRegistered"));
+                i -> assertThat(i.eventType()).isEqualTo("LoyaltyPointsAwarded"));
     }
 
     @Test

@@ -223,7 +223,7 @@ class NotificationEndToEndIntegrationTest {
     @Test
     void anUnknownEventTypeIsAcknowledgedAndNeverDeadLettered() throws Exception {
         UUID eventId = UUID.randomUUID();
-        send("{\"eventId\":\"" + eventId + "\",\"eventType\":\"CustomerRegistered\",\"eventVersion\":1,\"data\":{}}");
+        send("{\"eventId\":\"" + eventId + "\",\"eventType\":\"LoyaltyPointsAwarded\",\"eventVersion\":1,\"data\":{}}");
 
         Thread.sleep(MAX_RECEIVES * 4_000L); // longer than it would take a rejected message to be dead-lettered
         var parked = Floci.sqs().receiveMessage(b -> b.queueUrl(DLQ_URL).maxNumberOfMessages(10).waitTimeSeconds(1)).messages();

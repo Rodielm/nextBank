@@ -55,6 +55,11 @@ class EventParser {
                         optionalUuid(data, "initiatedBy"), uuid(data, "fromAccountId"), uuid(data, "toAccountId"), text(amount, "amount"),
                         text(amount, "currency"), text(data, "failureCode"));
             }
+            case "CustomerRegistered", "CustomerEmailChanged" -> {
+                JsonNode data = known(root);
+                yield new ReceivedEvent.CustomerContactLearned(eventId, instant(root), uuid(data, "customerId"),
+                        text(data, "email"));
+            }
             default -> new ReceivedEvent.Ignored(eventId, type);
         };
     }

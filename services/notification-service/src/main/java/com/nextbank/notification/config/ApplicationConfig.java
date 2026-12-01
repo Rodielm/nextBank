@@ -6,6 +6,7 @@ import com.nextbank.notification.application.NotificationDispatcher;
 import com.nextbank.notification.application.NotificationFactory;
 import com.nextbank.notification.application.RetryPolicy;
 import com.nextbank.notification.application.port.AccountOwnerRepository;
+import com.nextbank.notification.application.port.ContactRepository;
 import com.nextbank.notification.application.port.EmailSender;
 import com.nextbank.notification.application.port.InboxRepository;
 import com.nextbank.notification.application.port.NotificationRepository;
@@ -34,9 +35,11 @@ class ApplicationConfig {
     }
 
     @Bean
-    EventProcessor eventProcessor(InboxRepository inbox, AccountOwnerRepository owners,
+    EventProcessor eventProcessor(InboxRepository inbox, AccountOwnerRepository owners, ContactRepository contacts,
             NotificationRepository notifications, TransactionRunner transactions, Clock clock) {
-        return new EventProcessor(inbox, owners, notifications, transactions, new NotificationFactory(), clock);
+        NotificationFactory factory = new NotificationFactory(
+                id -> contacts.findEmail(id).orElseGet(() -> NotificationFactory.addressOf(id)));
+        return new EventProcessor(inbox, owners, contacts, notifications, transactions, factory, clock);
     }
 
     @Bean

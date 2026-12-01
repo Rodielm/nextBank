@@ -40,13 +40,14 @@ class PersistenceIntegrationTest {
 
     @Autowired InboxRepository inbox;
     @Autowired AccountOwnerRepository owners;
+    @Autowired com.nextbank.notification.application.port.ContactRepository contacts;
     @Autowired NotificationRepository notifications;
     @Autowired EventProcessor processor;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
     void clean() {
-        jdbc.execute("truncate table inbox, account_owner, notification");
+        jdbc.execute("truncate table inbox, account_owner, customer_contact, notification");
     }
 
     private Notification notification(UUID event, UUID customer, NotificationKind kind) {
@@ -55,6 +56,29 @@ class PersistenceIntegrationTest {
 
     private int count(String table) {
         return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    }
+
+    // ---- customer contacts -----------------------------------------------------------------------
+
+    @Test
+    void theNewestAddressWinsEvenWhenEventsArriveOutOfOrder() {
+        UUID c = UUID.randomUUID();
+        contacts.upsertIfNewer(c, "new@example.test", T0.plusSeconds(60), T0);
+        contacts.upsertIfNewer(c, "old@example.test", T0, T0.plusSeconds(1));   // delivered late
+        assertThat(contacts.findEmail(c)).contains("new@example.test");
+        contacts.upsertIfNewer(c, "newest@example.test", T0.plusSeconds(120), T0.plusSeconds(2));
+        assertThat(contacts.findEmail(c)).contains("newest@example.test");
+        assertThat(contacts.findEmail(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void replayingTheSameAddressEventIsHarmless() {
+        UUID c = UUID.randomUUID();
+        for (int i = 0; i < 3; i++) {
+            contacts.upsertIfNewer(c, "same@example.test", T0, T0.plusSeconds(i));
+        }
+        assertThat(count("customer_contact")).isEqualTo(1);
+        assertThat(contacts.findEmail(c)).contains("same@example.test");
     }
 
     // ---- inbox -----------------------------------------------------------------------------------

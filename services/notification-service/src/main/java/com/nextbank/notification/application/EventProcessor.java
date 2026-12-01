@@ -1,6 +1,7 @@
 package com.nextbank.notification.application;
 
 import com.nextbank.notification.application.port.AccountOwnerRepository;
+import com.nextbank.notification.application.port.ContactRepository;
 import com.nextbank.notification.application.port.InboxRepository;
 import com.nextbank.notification.application.port.NotificationRepository;
 import com.nextbank.notification.application.port.TransactionRunner;
@@ -26,15 +27,18 @@ public class EventProcessor {
 
     private final InboxRepository inbox;
     private final AccountOwnerRepository owners;
+    private final ContactRepository contacts;
     private final NotificationRepository notifications;
     private final TransactionRunner transactions;
     private final NotificationFactory factory;
     private final Clock clock;
 
-    public EventProcessor(InboxRepository inbox, AccountOwnerRepository owners, NotificationRepository notifications,
-            TransactionRunner transactions, NotificationFactory factory, Clock clock) {
+    public EventProcessor(InboxRepository inbox, AccountOwnerRepository owners, ContactRepository contacts,
+            NotificationRepository notifications, TransactionRunner transactions, NotificationFactory factory,
+            Clock clock) {
         this.inbox = inbox;
         this.owners = owners;
+        this.contacts = contacts;
         this.notifications = notifications;
         this.transactions = transactions;
         this.factory = factory;
@@ -54,6 +58,8 @@ public class EventProcessor {
             }
             switch (event) {
                 case ReceivedEvent.AccountOpened e -> owners.upsert(e.accountId(), e.customerId(), now);
+                case ReceivedEvent.CustomerContactLearned e ->
+                    contacts.upsertIfNewer(e.customerId(), e.email(), e.occurredAt(), now);
                 case ReceivedEvent.TransferCompleted e -> {
                     // the initiator is who asked (and, the ledger having checked, owns the source); older events lack it
                     UUID payer = e.initiatedBy() != null ? e.initiatedBy() : ownerOf(e.fromAccountId());

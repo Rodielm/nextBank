@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nextbank.notification.application.port.AccountOwnerRepository;
+import com.nextbank.notification.application.port.ContactRepository;
 import com.nextbank.notification.application.port.InboxRepository;
 import com.nextbank.notification.application.port.NotificationRepository;
 import com.nextbank.notification.application.port.TransactionRunner;
@@ -30,6 +31,7 @@ class EventProcessorTest {
 
     InboxRepository inbox = mock(InboxRepository.class);
     AccountOwnerRepository owners = mock(AccountOwnerRepository.class);
+    ContactRepository contacts = mock(ContactRepository.class);
     NotificationRepository notifications = mock(NotificationRepository.class);
     TransactionRunner inline = new TransactionRunner() {
         @Override
@@ -37,7 +39,7 @@ class EventProcessorTest {
             return work.get();
         }
     };
-    EventProcessor processor = new EventProcessor(inbox, owners, notifications, inline, new NotificationFactory(),
+    EventProcessor processor = new EventProcessor(inbox, owners, contacts, notifications, inline, new NotificationFactory(),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     final UUID payerAccount = UUID.randomUUID(), payeeAccount = UUID.randomUUID();
@@ -56,6 +58,48 @@ class EventProcessorTest {
         assertThat(processor.process(e)).isEqualTo(ProcessingResult.PROCESSED);
 
         verify(owners).upsert(payerAccount, payer, NOW);
+    }
+
+    @Test
+    void aCustomerEventTeachesUsTheAddress() {
+        UUID customer = UUID.randomUUID();
+        var e = new ReceivedEvent.CustomerContactLearned(UUID.randomUUID(), NOW, customer, "alice@example.test");
+        when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(true);
+
+        assertThat(processor.process(e)).isEqualTo(ProcessingResult.PROCESSED);
+
+        verify(contacts).upsertIfNewer(customer, "alice@example.test", NOW, NOW);
+        verify(notifications, never()).insertIfAbsent(any(), any());
+    }
+
+    @Test
+    void aDuplicateCustomerEventChangesNothing() {
+        var e = new ReceivedEvent.CustomerContactLearned(UUID.randomUUID(), NOW, UUID.randomUUID(), "a@example.test");
+        when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(false);
+
+        assertThat(processor.process(e)).isEqualTo(ProcessingResult.DUPLICATE);
+
+        verify(contacts, never()).upsertIfNewer(any(), any(), any(), any());
+    }
+
+    @Test
+    void noticesGoToTheKnownAddressAndFallBackToTheSyntheticOneWhenUnknown() {
+        EventProcessor withAddressBook = new EventProcessor(inbox, owners, contacts, notifications, inline,
+                new NotificationFactory(id -> id.equals(payer) ? "payer@example.test" : NotificationFactory.addressOf(id)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        var e = completed();
+        when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(true);
+        when(owners.findCustomer(payerAccount)).thenReturn(Optional.of(payer));
+        when(owners.findCustomer(payeeAccount)).thenReturn(Optional.of(payee));
+
+        withAddressBook.process(e);
+
+        ArgumentCaptor<Notification> sent = ArgumentCaptor.forClass(Notification.class);
+        verify(notifications, org.mockito.Mockito.times(2)).insertIfAbsent(sent.capture(), any());
+        assertThat(sent.getAllValues()).filteredOn(n -> n.customerId().equals(payer))
+                .extracting(Notification::toAddress).containsExactly("payer@example.test");
+        assertThat(sent.getAllValues()).filteredOn(n -> n.customerId().equals(payee))
+                .extracting(Notification::toAddress).containsExactly(NotificationFactory.addressOf(payee));
     }
 
     @Test
@@ -149,7 +193,7 @@ class EventProcessorTest {
 
     @Test
     void anIgnoredEventTouchesNothing() {
-        assertThat(processor.process(new ReceivedEvent.Ignored(UUID.randomUUID(), "CustomerRegistered")))
+        assertThat(processor.process(new ReceivedEvent.Ignored(UUID.randomUUID(), "LoyaltyPointsAwarded")))
                 .isEqualTo(ProcessingResult.IGNORED);
         verify(inbox, never()).recordIfNew(any(), any());
     }
