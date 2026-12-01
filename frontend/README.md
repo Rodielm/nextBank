@@ -1,59 +1,32 @@
-# Frontend
+# nextBank web app
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
-
-## Development server
-
-To start a local development server, run:
+Angular 22 (standalone components, signals, strict templates). Educational: all money and customers are fictional.
 
 ```bash
-ng serve
+npm ci                       # exact versions from package-lock.json
+npm start                    # http://127.0.0.1:4200 (needs `make up` and the services running)
+npm test -- --watch=false    # unit tests (Vitest)
+npm run build                # production build
+npx playwright install chromium && ../scripts/e2e-frontend.sh   # real-browser end-to-end test
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## How it talks to the backend
+- **One origin.** The dev server proxies `/api/v1/...` to the services (see `proxy.conf.json`), so the browser needs no
+  CORS and the services expose nothing new. Only public routes are proxied; `/internal` never is. In AWS the same
+  routing is done by CloudFront or an ALB with path rules.
+- **Sign-in** is the Authorization Code flow with PKCE (S256) against the realm's public client `nextbank-web`. There
+  is no client secret and no password form in this app.
+- **Tokens** live in JS memory only (`core/auth/flow-storage.ts`); only the short-lived PKCE verifier and nonce of a
+  login in progress use `sessionStorage`. A reload costs one near-instant redirect to Keycloak.
+- The bearer token is added to calls to this app's own `/api/` **only** (never to another origin).
 
-## Code scaffolding
+## What the UI is and is not
+The UI hides what a role cannot use, but it is **not a security boundary**: every call is authorised again by the
+server, and a token edited in the browser is simply refused there.
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Money is always the server's decimal string: it is never converted to a JS number. Each transfer form keeps ONE
+`Idempotency-Key` for as long as the user does not change it, so a double click or a retry cannot pay twice.
 
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+## Layout
+`core/auth` sign-in, guards, interceptor · `core/api` typed client, models, problem handling · `features/*` screens
+(customer: home, profile, accounts, transfers; operator: customers, customer accounts) · `shared` small pieces.

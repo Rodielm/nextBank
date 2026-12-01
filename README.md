@@ -11,7 +11,7 @@ not a CRUD demo, and not a real bank.
 
 ```mermaid
 flowchart LR
-    client([Client])
+    client([Browser: Angular app :4200])
     KC{{Keycloak<br/>OIDC / JWT}}
     subgraph services
         T[Transfer Service :8081]
@@ -66,6 +66,13 @@ deployed independently. Services never read each other's tables; they talk throu
   names the customer) and, in the Transfer Service, `GET /api/v1/transfers` (own transfers, newest first). A customer
   asking for someone else's is refused, never answered with an empty list.
 - Publishes `AccountOpened` through a **transactional outbox**.
+
+**Web app** (`frontend/`, Angular 22) — sign in with Authorization Code + PKCE; customers register a profile, see their
+accounts (balance, on hold, available) and movements, send money and watch a transfer progress (including the
+reserve / assess / settle stage of a risk-reviewed one) and read why one failed; operators list customers, block or
+unblock them, freeze or close accounts and add simulated money. Tokens live in memory only, the token is sent only to
+the app's own `/api`, money is never converted to a JS number, and each transfer form keeps one idempotency key so a
+retry cannot pay twice. The UI is **not** a security boundary: the services authorise every call again.
 
 **Risk Service** — decides whether a large transfer may proceed (internal API, own service identity).
 - Rules: a single transfer above 10 000.00, more than 5 approved transfers per user in 10 minutes, or more than
@@ -125,7 +132,7 @@ deployed independently. Services never read each other's tables; they talk throu
   framework code.
 
 ## Planned (not built yet)
-Statements (PDF/S3), scheduled transfers, Angular dashboard, Kafka comparison, virtual-thread/CompletableFuture
+Statements (PDF/S3), scheduled transfers, Kafka comparison, virtual-thread/CompletableFuture
 benchmarks, OpenTelemetry/Prometheus/Grafana, Terraform and any real AWS deployment.
 
 ## Delivery guarantees (what is and is not promised)
@@ -143,6 +150,7 @@ make build    # build the service jars
 make test     # run every test suite (Testcontainers needs Docker)
 make demo     # event-driven failure scenarios on the real services (prints PASS/FAIL)
 make demo-security   # try to break the security: forged tokens, privilege escalation, BOLA, theft, PKCE
+make e2e             # the Angular app in a REAL browser against the real services (see frontend/README.md)
 make demo-saga       # risk-reviewed transfers: reserve/assess/settle, compensation, risk down, crash, expiry, velocity
 make down     # stop (keeps data)   |   make reset   # stop and DELETE local data
 ```
@@ -151,6 +159,7 @@ make down     # stop (keeps data)   |   make reset   # stop and DELETE local dat
 |---|---|---|
 | Account | 8080 | http://127.0.0.1:8080/swagger-ui.html |
 | Transfer | 8081 | http://127.0.0.1:8081/swagger-ui.html |
+| Web app | 4200 | http://127.0.0.1:4200 (`npm start` in `frontend/`) |
 | Customer | 8083 | http://127.0.0.1:8083/swagger-ui.html |
 | Risk | 8084 | http://127.0.0.1:8084/swagger-ui.html (internal API: service tokens only) |
 | Notification | 8082 | (events only) |
@@ -222,3 +231,7 @@ the suite fails.
   are keyed by user and use a rolling window, not a calendar day. Blocking a customer is not yet enforced by the
   account and transfer services.
 - The risk rules are deliberately simple (three thresholds). They show the saga's mechanics, not fraud detection.
+- **Web app**: the end-to-end browser test needs the whole stack and is not run in GitHub Actions yet (CI builds the app,
+  runs its 75 unit tests and audits its runtime dependencies). There is no pagination UI for the operator's customer
+  list beyond "load more", no email verification, no self-service account closing, and the destination of a transfer is
+  typed as an account id (there is no beneficiary directory).
