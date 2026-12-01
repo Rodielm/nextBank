@@ -1,6 +1,6 @@
 .PHONY: env up down reset ps aws-init build test demo demo-security
 
-ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
+ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET RISK_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
 env: ## Create or complete .env with random dev secrets (never committed; existing values are kept)
 	@touch .env
@@ -11,6 +11,8 @@ env: ## Create or complete .env with random dev secrets (never committed; existi
 
 up: env ## Start local infrastructure and create the messaging topology
 	docker compose up -d --wait
+	@# idempotent: also creates databases added after the volume was first initialised (e.g. risk_db)
+	docker compose exec -T postgres bash /docker-entrypoint-initdb.d/01-databases.sh
 	./infrastructure/aws-local/init.sh
 
 aws-init: ## (Re)create topics, queue and DLQ on the emulator; idempotent
@@ -25,7 +27,7 @@ reset: ## Stop and DELETE all local data volumes
 ps:
 	docker compose ps
 
-SERVICES := account-service transfer-service notification-service customer-service
+SERVICES := account-service transfer-service notification-service customer-service risk-service
 
 build: ## Build every service jar (tests skipped)
 	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && ./mvnw -q -B -DskipTests package) || exit 1; done

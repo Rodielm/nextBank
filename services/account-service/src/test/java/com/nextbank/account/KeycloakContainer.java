@@ -23,6 +23,7 @@ final class KeycloakContainer {
 
     static final String DEMO_PASSWORD = "pw-" + UUID.randomUUID();
     static final String TRANSFER_SECRET = "secret-" + UUID.randomUUID();
+    static final String RISK_SECRET = "risk-secret-" + UUID.randomUUID();
 
     static final GenericContainer<?> CONTAINER = new GenericContainer<>(DockerImageName.parse("quay.io/keycloak/keycloak:26.8.2"))
             .withCommand("start-dev", "--import-realm")
@@ -30,6 +31,7 @@ final class KeycloakContainer {
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin-" + UUID.randomUUID())
             .withEnv("NEXTBANK_DEMO_PASSWORD", DEMO_PASSWORD)
             .withEnv("TRANSFER_CLIENT_SECRET", TRANSFER_SECRET)
+            .withEnv("RISK_CLIENT_SECRET", RISK_SECRET)
             .withFileSystemBind(Path.of("../../infrastructure/keycloak/realm").toAbsolutePath().normalize().toString(),
                     "/opt/keycloak/data/import", BindMode.READ_ONLY)
             .withExposedPorts(8080)
@@ -80,6 +82,12 @@ final class KeycloakContainer {
     static String service() {
         return token(form("grant_type", "client_credentials", "client_id", "transfer-service",
                 "client_secret", TRANSFER_SECRET));
+    }
+
+    /** The risk-client service-account token (client credentials): audience risk-service only. */
+    static String riskService() {
+        return token(form("grant_type", "client_credentials", "client_id", "transfer-risk-client",
+                "client_secret", RISK_SECRET));
     }
 
     /** The {@code sub} claim of a token (decoded without verification: test inspection only). */

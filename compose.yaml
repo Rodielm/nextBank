@@ -63,6 +63,7 @@ services:
       KC_HOSTNAME: http://127.0.0.1:8180
       # Substituted into the realm template at import time, so no secret is stored in the repository.
       TRANSFER_CLIENT_SECRET: ${TRANSFER_CLIENT_SECRET:?run 'make env' first}
+      RISK_CLIENT_SECRET: ${RISK_CLIENT_SECRET:?run 'make env' first}
       NEXTBANK_DEMO_PASSWORD: ${NEXTBANK_DEMO_PASSWORD:?run 'make env' first}
     ports:
       - "127.0.0.1:8180:8080"

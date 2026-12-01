@@ -14,7 +14,8 @@
     "realm": [
       { "name": "customer", "description": "A bank customer: acts on their own accounts and transfers only" },
       { "name": "admin", "description": "Bank operator: administrative operations, simulated funding, read access" },
-      { "name": "ledger-client", "description": "Service role: may call the internal ledger API (assigned to service accounts only)" }
+      { "name": "ledger-client", "description": "Service role: may call the internal ledger API (assigned to service accounts only)" },
+      { "name": "risk-client", "description": "Service role: may ask the internal risk API for assessments (assigned to service accounts only)" }
     ]
   },
   "clients": [
@@ -71,6 +72,21 @@
         { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
           "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } }
       ]
+    },
+    {
+      "clientId": "transfer-risk-client",
+      "name": "Transfer Service (calls the internal risk API). A separate identity from the ledger client on purpose: a token for one is useless at the other",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${RISK_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        { "name": "audience-risk-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "risk-service", "access.token.claim": "true", "id.token.claim": "false" } }
+      ]
     }
   ],
   "users": [
@@ -103,6 +119,8 @@
       "credentials": [ { "type": "password", "value": "${NEXTBANK_DEMO_PASSWORD}", "temporary": false } ],
       "realmRoles": ["admin"] },
     { "username": "service-account-transfer-service", "enabled": true, "serviceAccountClientId": "transfer-service",
-      "realmRoles": ["ledger-client"] }
+      "realmRoles": ["ledger-client"] },
+    { "username": "service-account-transfer-risk-client", "enabled": true, "serviceAccountClientId": "transfer-risk-client",
+      "realmRoles": ["risk-client"] }
   ]
 }
