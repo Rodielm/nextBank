@@ -1,4 +1,4 @@
-.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e run
+.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e run bench-locking
 
 ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET RISK_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
