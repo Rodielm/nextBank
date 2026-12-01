@@ -1,4 +1,4 @@
-.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e
+.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e run
 
 ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET RISK_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
@@ -46,3 +46,6 @@ demo-saga: ## Risk-reviewed transfers on the real services: reserve, assess, set
 
 e2e: ## Browser end-to-end test of the Angular app on the real services (needs `make up`, `make build`, and npm ci + playwright install in frontend/)
 	./scripts/e2e-frontend.sh
+
+run: ## Run the five services and the web app in this terminal (needs `make up` and `make build`); Ctrl-C stops them
+	./scripts/run-local.sh
