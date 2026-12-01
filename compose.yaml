@@ -36,8 +36,16 @@ services:
 
   aws:
     image: floci/floci:2.5.0   # image ships its own healthcheck
+    environment:
+      # Keep topics, queues and subscriptions across restarts, as real AWS does. With the default in-memory mode a
+      # restart silently drops the SNS subscriptions while publishers keep running, and SNS discards messages
+      # published to a topic that has no subscribers.
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
     ports:
       - "127.0.0.1:4566:4566"
+    volumes:
+      - floci-data:/app/data
     deploy:
       resources:
         limits:
@@ -45,3 +53,4 @@ services:
 
 volumes:
   postgres-data:
+  floci-data:
