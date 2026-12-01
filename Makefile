@@ -1,4 +1,4 @@
-.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga
+.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e
 
 ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET RISK_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
@@ -43,3 +43,6 @@ demo-security: ## Try to break the security of the real services and Keycloak (n
 
 demo-saga: ## Risk-reviewed transfers on the real services: reserve, assess, settle, compensation, risk down, crash, expiry (needs `make up` and `make build`)
 	./scripts/demo-saga.sh
+
+e2e: ## Browser end-to-end test of the Angular app on the real services (needs `make up`, `make build`, and npm ci + playwright install in frontend/)
+	./scripts/e2e-frontend.sh
