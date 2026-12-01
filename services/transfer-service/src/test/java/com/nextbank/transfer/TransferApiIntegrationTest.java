@@ -24,8 +24,12 @@ class TransferApiIntegrationTest extends AbstractIntegrationTest {
 
     static final String PROBLEM = "application/problem+json";
 
+    /** The customer on whose behalf the API tests act. */
+    static final UUID ALICE = UUID.randomUUID();
+    static final String ALICE_TOKEN = TestJwt.customer(ALICE);
+
     private RequestSpecification api() {
-        return given().port(port).contentType(ContentType.JSON);
+        return given().port(port).contentType(ContentType.JSON).header("Authorization", "Bearer " + ALICE_TOKEN);
     }
 
     private static Map<String, Object> body(String from, String to, String amount) {

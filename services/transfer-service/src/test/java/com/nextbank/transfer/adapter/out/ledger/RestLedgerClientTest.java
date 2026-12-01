@@ -38,7 +38,7 @@ class RestLedgerClientTest {
     static final String PATH = "/internal/v1/ledger/transfers";
     static WireMockServer ledger;
 
-    final Transfer transfer = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+    final Transfer transfer = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
             UUID.randomUUID(), Money.eur("10.00"), Instant.parse("2026-01-01T00:00:00Z"));
 
     @BeforeAll
@@ -70,12 +70,33 @@ class RestLedgerClientTest {
                 .recordExceptions(LedgerUnavailableException.class).build());
     }
 
+    /** A token source we can observe and break. */
+    static final class FakeTokens implements ServiceTokenProvider {
+        int invalidations;
+        RuntimeException failure;
+
+        @Override
+        public String token() {
+            if (failure != null) {
+                throw failure;
+            }
+            return "svc-token-" + invalidations;
+        }
+
+        @Override
+        public void invalidate() {
+            invalidations++;
+        }
+    }
+
+    FakeTokens tokens = new FakeTokens();
+
     private RestLedgerClient client(String baseUrl, CircuitBreaker breaker, Duration readTimeout) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofMillis(500)).build());
         factory.setReadTimeout(readTimeout);
         return new RestLedgerClient(RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build(), breaker,
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), tokens);
     }
 
     private RestLedgerClient client(CircuitBreaker breaker) {
@@ -96,8 +117,9 @@ class RestLedgerClientTest {
 
         assertThat(outcome).isEqualTo(new LedgerOutcome.Executed(tx));
         ledger.verify(postRequestedFor(urlEqualTo(PATH)).withRequestBody(equalToJson("""
-                {"transferId":"%s","fromAccountId":"%s","toAccountId":"%s","amount":{"amount":"10.00","currency":"EUR"}}
-                """.formatted(transfer.id(), transfer.fromAccountId(), transfer.toAccountId()))));
+                {"transferId":"%s","initiatedBy":"%s","fromAccountId":"%s","toAccountId":"%s",
+                 "amount":{"amount":"10.00","currency":"EUR"}}
+                """.formatted(transfer.id(), transfer.initiatedBy(), transfer.fromAccountId(), transfer.toAccountId()))));
     }
 
     @Test
@@ -112,6 +134,7 @@ class RestLedgerClientTest {
             "422, insufficient-funds, INSUFFICIENT_FUNDS",
             "404, account-not-found, ACCOUNT_NOT_FOUND",
             "409, invalid-account-state, ACCOUNT_NOT_ACTIVE",
+            "403, not-account-owner, NOT_AUTHORIZED",
             "422, business-rule-violation, REJECTED_BY_LEDGER",
             "409, idempotency-conflict, LEDGER_PROTOCOL_ERROR",
             "400, invalid-request, LEDGER_PROTOCOL_ERROR",
@@ -156,6 +179,43 @@ class RestLedgerClientTest {
     void aDownLedgerIsUnavailableNotAnUnhandledException() {
         RestLedgerClient nobody = client("http://127.0.0.1:1", neverOpens(), Duration.ofSeconds(1));
         assertThatThrownBy(() -> nobody.execute(transfer)).isInstanceOf(LedgerUnavailableException.class);
+    }
+
+    @Test
+    void authenticatesAsTheServiceAndNamesTheUserItActsFor() {
+        stub(201, "{\"transactionId\":\"" + UUID.randomUUID() + "\"}");
+
+        client(neverOpens()).execute(transfer);
+
+        ledger.verify(postRequestedFor(urlEqualTo(PATH))
+                .withHeader("Authorization", equalTo("Bearer svc-token-0"))
+                .withRequestBody(equalToJson("{\"initiatedBy\":\"" + transfer.initiatedBy() + "\"}", true, true)));
+    }
+
+    @Test
+    void aRejectedServiceTokenIsDroppedAndTheTransferIsRetriedNotFailed() {
+        stub(401, "{}");
+
+        assertThatThrownBy(() -> client(neverOpens()).execute(transfer)).isInstanceOf(LedgerUnavailableException.class)
+                .hasMessageContaining("401");
+
+        assertThat(tokens.invalidations).as("the cached token must be forgotten so the retry fetches a new one").isEqualTo(1);
+    }
+
+    @Test
+    void aMissingServiceRoleIsOurMisconfigurationAndNeverFailsTheCustomersTransfer() {
+        stub(403, "{\"type\":\"urn:nextbank:problem:forbidden\"}");
+        assertThatThrownBy(() -> client(neverOpens()).execute(transfer)).isInstanceOf(LedgerUnavailableException.class)
+                .hasMessageContaining("service role");
+    }
+
+    @Test
+    void anIdentityProviderOutageDelaysTheTransferInsteadOfFailingIt() {
+        tokens.failure = new IllegalStateException("connection refused");
+
+        assertThatThrownBy(() -> client(neverOpens()).execute(transfer)).isInstanceOf(LedgerUnavailableException.class)
+                .hasMessageContaining("service token");
+        ledger.verify(0, postRequestedFor(urlEqualTo(PATH)));
     }
 
     @Test

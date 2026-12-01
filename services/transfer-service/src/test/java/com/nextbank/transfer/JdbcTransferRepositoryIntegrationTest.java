@@ -25,9 +25,10 @@ class JdbcTransferRepositoryIntegrationTest extends AbstractIntegrationTest {
 
     static final Instant T0 = Instant.parse("2026-06-01T10:00:00Z");
     static final Duration LEASE = Duration.ofSeconds(30);
+    static final UUID INITIATOR = UUID.randomUUID();
 
     private Transfer transfer(UUID key) {
-        return Transfer.accept(UUID.randomUUID(), key, UUID.randomUUID(), UUID.randomUUID(), Money.eur("10.00"), T0);
+        return Transfer.accept(UUID.randomUUID(), key, INITIATOR, UUID.randomUUID(), UUID.randomUUID(), Money.eur("10.00"), T0);
     }
 
     private Transfer insertDue(Instant dueAt) {
@@ -49,7 +50,7 @@ class JdbcTransferRepositoryIntegrationTest extends AbstractIntegrationTest {
         assertThat(loaded.amount()).isEqualTo(Money.eur("10.00"));
         assertThat(loaded.fingerprint()).isEqualTo(t.fingerprint());
         assertThat(loaded.createdAt()).isEqualTo(T0);
-        assertThat(repository.findByIdempotencyKey(t.idempotencyKey())).get().extracting(Transfer::id).isEqualTo(t.id());
+        assertThat(repository.findByIdempotencyKey(INITIATOR, t.idempotencyKey())).get().extracting(Transfer::id).isEqualTo(t.id());
     }
 
     @Test

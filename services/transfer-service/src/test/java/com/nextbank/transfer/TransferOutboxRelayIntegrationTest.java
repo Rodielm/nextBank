@@ -27,8 +27,9 @@ import software.amazon.awssdk.services.sqs.model.Message;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Producer side end to end: transfer outcome -> outbox -> relay -> SNS -> SQS (Floci), contract checked on the wire. */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestSecurity.class})
 @SpringBootTest(properties = {
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=",
         "nextbank.transfer.processor.enabled=false",
         "nextbank.outbox.relay.enabled=true",
         "nextbank.outbox.relay.poll-interval=100ms",
@@ -57,6 +58,7 @@ class TransferOutboxRelayIntegrationTest {
         r.add("spring.cloud.aws.credentials.secret-key", () -> "test");
         r.add("nextbank.messaging.transfer-events-topic-arn", () -> TOPIC_ARN);
         r.add("nextbank.ledger.base-url", LedgerStub.SERVER::baseUrl);
+        TestJwt.register(r);
     }
 
     @Autowired TransferInitiationService initiation;
@@ -74,7 +76,7 @@ class TransferOutboxRelayIntegrationTest {
     }
 
     private void transfer(String correlationId) {
-        initiation.initiate(UUID.randomUUID(), new TransferCommand(UUID.randomUUID(), UUID.randomUUID(),
+        initiation.initiate(Callers.anyCustomer(), UUID.randomUUID(), new TransferCommand(UUID.randomUUID(), UUID.randomUUID(),
                 Money.eur("30.00"), correlationId));
     }
 

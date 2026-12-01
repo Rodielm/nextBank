@@ -20,8 +20,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Nobody calls the processor here: the background scheduler alone must drive the transfer to completion. */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestSecurity.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=",
         "nextbank.transfer.processor.enabled=true",
         "nextbank.transfer.processor.poll-interval=50ms",
         "nextbank.transfer.retry.base=10ms",
@@ -33,6 +34,7 @@ class SchedulerEndToEndTest {
     @DynamicPropertySource
     static void ledgerUrl(DynamicPropertyRegistry registry) {
         registry.add("nextbank.ledger.base-url", LedgerStub.SERVER::baseUrl);
+        TestJwt.register(registry);
     }
 
     @LocalServerPort int port;
@@ -43,15 +45,18 @@ class SchedulerEndToEndTest {
         LedgerStub.reset();
     }
 
+    static final String TOKEN = TestJwt.customer(UUID.randomUUID());
+
     private String createTransfer() {
-        return given().port(port).contentType(ContentType.JSON).header("Idempotency-Key", UUID.randomUUID().toString())
+        return given().port(port).contentType(ContentType.JSON).header("Authorization", "Bearer " + TOKEN)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .body(Map.of("fromAccountId", UUID.randomUUID().toString(), "toAccountId", UUID.randomUUID().toString(),
                         "amount", Map.of("amount", "12.00", "currency", "EUR")))
                 .post("/api/v1/transfers").then().statusCode(202).extract().path("id");
     }
 
     private String statusOf(String id) {
-        return given().port(port).get("/api/v1/transfers/{id}", id).then().extract().path("status");
+        return given().port(port).header("Authorization", "Bearer " + TOKEN).get("/api/v1/transfers/{id}", id).then().extract().path("status");
     }
 
     @Test
@@ -61,7 +66,7 @@ class SchedulerEndToEndTest {
         String id = createTransfer();
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(statusOf(id)).isEqualTo("COMPLETED"));
-        given().port(port).get("/api/v1/transfers/{id}", id).then().body("ledgerTransactionId", equalTo(ledgerTx.toString()));
+        given().port(port).header("Authorization", "Bearer " + TOKEN).get("/api/v1/transfers/{id}", id).then().body("ledgerTransactionId", equalTo(ledgerTx.toString()));
     }
 
     @Test

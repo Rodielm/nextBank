@@ -16,8 +16,10 @@ import org.springframework.test.context.DynamicPropertySource;
  * Shared setup: real PostgreSQL (Testcontainers), fake ledger (WireMock), and the background scheduler OFF so
  * each test drives the processor deterministically. All subclasses share one cached Spring context.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestSecurity.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        // validate tokens with a LOCAL key (no identity provider); issuer, expiry and audience are still checked
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=",
         "nextbank.transfer.processor.enabled=false",
         "nextbank.transfer.processor.lease=2s",
         "nextbank.transfer.retry.base=10ms",
@@ -31,6 +33,7 @@ abstract class AbstractIntegrationTest {
     @DynamicPropertySource
     static void ledgerUrl(DynamicPropertyRegistry registry) {
         registry.add("nextbank.ledger.base-url", LedgerStub.SERVER::baseUrl);
+        TestJwt.register(registry);
     }
 
     @LocalServerPort int port;

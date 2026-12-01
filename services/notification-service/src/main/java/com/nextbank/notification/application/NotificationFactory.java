@@ -16,7 +16,8 @@ public final class NotificationFactory {
             "INSUFFICIENT_FUNDS", "the source account does not have enough available funds",
             "ACCOUNT_NOT_FOUND", "one of the accounts does not exist",
             "ACCOUNT_NOT_ACTIVE", "one of the accounts is frozen or closed",
-            "REJECTED_BY_LEDGER", "the ledger rejected the request");
+            "REJECTED_BY_LEDGER", "the ledger rejected the request",
+            "NOT_AUTHORIZED", "you are not allowed to transfer money out of that account");
 
     public static String addressOf(UUID customerId) {
         return customerId + "@customers.nextbank.test";

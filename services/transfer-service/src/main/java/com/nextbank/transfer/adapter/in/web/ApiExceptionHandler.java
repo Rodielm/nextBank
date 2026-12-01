@@ -2,6 +2,7 @@ package com.nextbank.transfer.adapter.in.web;
 
 import com.nextbank.transfer.application.IdempotencyConflictException;
 import com.nextbank.transfer.application.TransferNotFoundException;
+import com.nextbank.transfer.application.security.ForbiddenException;
 import com.nextbank.transfer.domain.InvalidMoneyException;
 import com.nextbank.transfer.domain.NonPositiveAmountException;
 import com.nextbank.transfer.domain.SameAccountException;
@@ -34,6 +35,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         p.setTitle(title);
         p.setProperty("correlationId", MDC.get(CorrelationIdFilter.MDC_KEY));
         return p;
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    ProblemDetail forbidden(ForbiddenException e) {
+        return problem(HttpStatus.FORBIDDEN, "forbidden", "Forbidden", e.getMessage());
     }
 
     @ExceptionHandler(TransferNotFoundException.class)

@@ -13,6 +13,8 @@ import java.net.URI;
 import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,8 +42,8 @@ class TransferController {
     @Operation(summary = "Request a transfer. 202 Accepted with a status resource; 200 when this Idempotency-Key "
             + "was already accepted; 409 when the key was used for a different request")
     ResponseEntity<TransferResponse> create(@RequestHeader("Idempotency-Key") UUID idempotencyKey,
-            @Valid @RequestBody CreateTransferRequest request) {
-        InitiationResult result = initiation.initiate(idempotencyKey, new TransferCommand(request.fromAccountId(),
+            @Valid @RequestBody CreateTransferRequest request, @AuthenticationPrincipal Jwt jwt) {
+        InitiationResult result = initiation.initiate(JwtCallers.from(jwt), idempotencyKey, new TransferCommand(request.fromAccountId(),
                 request.toAccountId(), Money.of(request.amount().amount(), request.amount().currency()),
                 MDC.get(CorrelationIdFilter.MDC_KEY)));
         return ResponseEntity.status(result.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
@@ -51,8 +53,8 @@ class TransferController {
 
     @GetMapping("/{transferId}")
     @Operation(summary = "Get the current state of a transfer")
-    TransferResponse get(@PathVariable UUID transferId) {
-        return toResponse(queries.get(transferId));
+    TransferResponse get(@PathVariable UUID transferId, @AuthenticationPrincipal Jwt jwt) {
+        return toResponse(queries.get(JwtCallers.from(jwt), transferId));
     }
 
     private static TransferResponse toResponse(Transfer t) {

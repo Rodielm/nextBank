@@ -30,7 +30,7 @@ class TransferProcessorIntegrationTest extends AbstractIntegrationTest {
     @Autowired LedgerClient ledgerClient;
 
     private Transfer initiate() {
-        return initiation.initiate(UUID.randomUUID(),
+        return initiation.initiate(Callers.anyCustomer(), UUID.randomUUID(),
                 new TransferCommand(UUID.randomUUID(), UUID.randomUUID(), Money.eur("25.00"), "trace-it")).transfer();
     }
 

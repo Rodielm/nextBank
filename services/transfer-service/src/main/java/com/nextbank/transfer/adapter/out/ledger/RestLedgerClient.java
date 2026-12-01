@@ -31,11 +31,13 @@ public class RestLedgerClient implements LedgerClient {
     private final RestClient http;
     private final CircuitBreaker breaker;
     private final JsonMapper json;
+    private final ServiceTokenProvider tokens;
 
-    public RestLedgerClient(RestClient http, CircuitBreaker breaker, JsonMapper json) {
+    public RestLedgerClient(RestClient http, CircuitBreaker breaker, JsonMapper json, ServiceTokenProvider tokens) {
         this.http = http;
         this.breaker = breaker;
         this.json = json;
+        this.tokens = tokens;
     }
 
     @Override
@@ -48,14 +50,23 @@ public class RestLedgerClient implements LedgerClient {
     }
 
     private LedgerOutcome call(Transfer t) {
-        Map<String, Object> body = Map.of("transferId", t.id(), "fromAccountId", t.fromAccountId(),
+        Map<String, Object> body = Map.of("transferId", t.id(), "initiatedBy", t.initiatedBy(),
+                "fromAccountId", t.fromAccountId(),
                 "toAccountId", t.toAccountId(),
                 "amount", Map.of("amount", t.amount().amount().toPlainString(),
                         "currency", t.amount().currency().getCurrencyCode()));
         String correlationId = MDC.get("correlationId");
+        String token;
+        try {
+            token = tokens.token();
+        } catch (RuntimeException e) {
+            // the identity provider being down must delay transfers, never fail them
+            throw new LedgerUnavailableException("could not obtain a service token: " + e.getMessage(), e);
+        }
         try {
             return http.post().uri("/internal/v1/ledger/transfers").contentType(MediaType.APPLICATION_JSON)
                     .headers(h -> {
+                        h.setBearerAuth(token);
                         if (correlationId != null) {
                             h.set("X-Correlation-Id", correlationId);
                         }
@@ -73,6 +84,11 @@ public class RestLedgerClient implements LedgerClient {
         if (status.is5xxServerError() || code == 429 || code == 408) {
             throw new LedgerUnavailableException("ledger answered HTTP " + code, null);
         }
+        if (code == 401) {
+            // our token was refused (expired early, keys rotated...): drop it, the retry will fetch a new one
+            tokens.invalidate();
+            throw new LedgerUnavailableException("ledger rejected our service token (401)", null);
+        }
         JsonNode body;
         try {
             body = json.readTree(payload);
@@ -87,14 +103,21 @@ public class RestLedgerClient implements LedgerClient {
             }
             return new LedgerOutcome.Executed(UUID.fromString(tx.asString()));
         }
+        String type = body.path("type").asString("");
+        if (code == 403 && !type.endsWith("not-account-owner")) {
+            // 403 without the ownership problem means THIS SERVICE lacks the role: our misconfiguration, never the
+            // customer's fault. Keep the transfer pending (and loud in the logs) instead of failing it.
+            throw new LedgerUnavailableException("ledger forbade the call itself (403): check the service role", null);
+        }
         // Remaining 4xx: a definitive refusal. Classify by the RFC 9457 problem type.
-        return new LedgerOutcome.Rejected(classify(code, body.path("type").asString("")));
+        return new LedgerOutcome.Rejected(classify(code, type));
     }
 
     static FailureCode classify(int status, String problemType) {
         String slug = problemType.startsWith(PROBLEM_PREFIX) ? problemType.substring(PROBLEM_PREFIX.length()) : "";
         return switch (slug) {
             case "insufficient-funds" -> FailureCode.INSUFFICIENT_FUNDS;
+            case "not-account-owner" -> FailureCode.NOT_AUTHORIZED;
             case "account-not-found" -> FailureCode.ACCOUNT_NOT_FOUND;
             case "invalid-account-state" -> FailureCode.ACCOUNT_NOT_ACTIVE;
             case "business-rule-violation" -> FailureCode.REJECTED_BY_LEDGER;

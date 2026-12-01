@@ -1,6 +1,10 @@
 package com.nextbank.transfer.application;
 
 import com.nextbank.transfer.application.port.TransferRepository;
+import com.nextbank.transfer.application.security.Audit;
+import com.nextbank.transfer.application.security.Caller;
+import com.nextbank.transfer.application.security.ForbiddenException;
+import com.nextbank.transfer.application.security.Role;
 import com.nextbank.transfer.domain.Transfer;
 import java.time.Clock;
 import java.util.UUID;
@@ -19,16 +23,29 @@ public class TransferInitiationService {
         this.clock = clock;
     }
 
-    public InitiationResult initiate(UUID idempotencyKey, TransferCommand command) {
+    /**
+     * Only a customer initiates a transfer, and always as themselves: {@code initiatedBy} is the token subject, never
+     * a request field, so nobody can start a transfer in someone else's name. Whether they OWN the source account is
+     * decided by the ledger, which holds that data.
+     */
+    public InitiationResult initiate(Caller caller, UUID idempotencyKey, TransferCommand command) {
+        try {
+            caller.require(Role.CUSTOMER);
+        } catch (ForbiddenException e) {
+            Audit.denied(caller, "transfer.initiate", "from=" + command.fromAccountId());
+            throw e;
+        }
         var now = clock.instant();
-        Transfer candidate = Transfer.accept(UUID.randomUUID(), idempotencyKey, command.fromAccountId(),
-                command.toAccountId(), command.amount(), now);
+        Transfer candidate = Transfer.accept(UUID.randomUUID(), idempotencyKey, caller.subject(),
+                command.fromAccountId(), command.toAccountId(), command.amount(), now);
 
         // INSERT ... ON CONFLICT DO NOTHING: concurrent duplicates cannot both win, and nobody sees an exception
         if (transfers.insertIfAbsent(candidate, now, command.correlationId())) {
+            Audit.allowed(caller, "transfer.initiate", candidate.id() + " from=" + command.fromAccountId());
             return new InitiationResult(candidate, true);
         }
-        Transfer existing = transfers.findByIdempotencyKey(idempotencyKey)
+        // the key is scoped to the initiator: another user's identical key can never reach this row
+        Transfer existing = transfers.findByIdempotencyKey(caller.subject(), idempotencyKey)
                 .orElseThrow(() -> new IllegalStateException("Idempotency key vanished: " + idempotencyKey));
         if (!existing.sameRequestAs(candidate.fingerprint())) {
             throw new IdempotencyConflictException(idempotencyKey);

@@ -20,7 +20,7 @@ class TransferOutboxIntegrationTest extends AbstractIntegrationTest {
 
 
     private Transfer initiate() {
-        return initiation.initiate(UUID.randomUUID(),
+        return initiation.initiate(Callers.anyCustomer(), UUID.randomUUID(),
                 new TransferCommand(UUID.randomUUID(), UUID.randomUUID(), Money.eur("25.00"), "trace-ob")).transfer();
     }
 

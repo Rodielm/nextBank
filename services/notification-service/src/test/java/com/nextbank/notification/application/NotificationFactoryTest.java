@@ -36,6 +36,9 @@ class NotificationFactoryTest {
         var known = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), "5.00", "EUR", "ACCOUNT_NOT_ACTIVE");
         assertThat(factory.failed(known, customer).body()).contains("frozen or closed");
+        var notOwner = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), "5.00", "EUR", "NOT_AUTHORIZED");
+        assertThat(factory.failed(notOwner, customer).body()).contains("not allowed to transfer money out of that account");
         var future = new ReceivedEvent.TransferFailed(known.eventId(), Instant.now(), known.transferId(),
                 known.fromAccountId(), known.toAccountId(), "5.00", "EUR", "SOMETHING_NEW");
         assertThat(factory.failed(future, customer).body()).contains("could not be completed");

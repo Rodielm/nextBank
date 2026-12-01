@@ -1,6 +1,8 @@
 package com.nextbank.transfer.config;
 
+import com.nextbank.transfer.adapter.out.ledger.OAuth2ServiceTokenProvider;
 import com.nextbank.transfer.adapter.out.ledger.RestLedgerClient;
+import com.nextbank.transfer.adapter.out.ledger.ServiceTokenProvider;
 import com.nextbank.transfer.application.RetryPolicy;
 import com.nextbank.transfer.application.TransferInitiationService;
 import com.nextbank.transfer.application.TransferProcessor;
@@ -19,6 +21,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
@@ -74,17 +86,46 @@ class ApplicationConfig {
         return CircuitBreaker.of("ledger", config);
     }
 
+    /** HTTP/1.1 and explicit timeouts for every call to the ledger or the identity provider (see RestLedgerClient). */
+    private static JdkClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(connectTimeout).build());
+        factory.setReadTimeout(readTimeout);
+        return factory;
+    }
+
+    /**
+     * Fetches this service's own token (client credentials). The token endpoint client gets the SAME timeouts as the
+     * ledger calls: by default it has none, and a hung identity provider would otherwise block a worker forever.
+     */
+    @Bean
+    OAuth2AuthorizedClientManager ledgerAuthorizedClientManager(ClientRegistrationRepository registrations,
+            OAuth2AuthorizedClientService clients, @Value("${nextbank.ledger.connect-timeout:1s}") Duration connectTimeout,
+            @Value("${nextbank.ledger.read-timeout:3s}") Duration readTimeout) {
+        var tokenClient = new RestClientClientCredentialsTokenResponseClient();
+        tokenClient.setRestClient(RestClient.builder().requestFactory(requestFactory(connectTimeout, readTimeout))
+                .configureMessageConverters(c -> c.addCustomConverter(new FormHttpMessageConverter())
+                        .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
+                .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler()).build());
+        OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
+                .clientCredentials(c -> c.accessTokenResponseClient(tokenClient)).build();
+        var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
+        manager.setAuthorizedClientProvider(provider);
+        return manager;
+    }
+
+    @Bean
+    ServiceTokenProvider ledgerTokenProvider(OAuth2AuthorizedClientManager manager, OAuth2AuthorizedClientService clients) {
+        return new OAuth2ServiceTokenProvider(manager, clients, "ledger");
+    }
+
     @Bean
     LedgerClient ledgerClient(@Value("${nextbank.ledger.base-url}") String baseUrl,
             @Value("${nextbank.ledger.connect-timeout:1s}") Duration connectTimeout,
             @Value("${nextbank.ledger.read-timeout:3s}") Duration readTimeout, CircuitBreaker breaker,
-            JsonMapper json) {
-        // HTTP/1.1 explicitly: the JDK client otherwise tries an h2c upgrade, which breaks POSTs with a body
-        // against servers that do not enable cleartext HTTP/2.
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(connectTimeout).build());
-        factory.setReadTimeout(readTimeout); // without a timeout, one stuck call would hold a worker forever
+            JsonMapper json, ServiceTokenProvider tokens) {
+        JdkClientHttpRequestFactory factory = requestFactory(connectTimeout, readTimeout);
         return new RestLedgerClient(RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build(), breaker,
-                json);
+                json, tokens);
     }
 }

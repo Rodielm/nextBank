@@ -27,7 +27,7 @@ import org.springframework.stereotype.Repository;
 class JdbcTransferRepository implements TransferRepository {
 
     private static final String COLUMNS = """
-            id, idempotency_key, request_fingerprint, from_account_id, to_account_id, amount, currency,
+            id, idempotency_key, initiated_by, request_fingerprint, from_account_id, to_account_id, amount, currency,
             status, failure_code, ledger_transaction_id, created_at, updated_at""";
 
     private final JdbcClient jdbc;
@@ -43,13 +43,14 @@ class JdbcTransferRepository implements TransferRepository {
     @Override
     public boolean insertIfAbsent(Transfer t, Instant firstAttemptAt, String correlationId) {
         return jdbc.sql("""
-                insert into transfer (id, idempotency_key, request_fingerprint, from_account_id, to_account_id,
+                insert into transfer (id, idempotency_key, initiated_by, request_fingerprint, from_account_id, to_account_id,
                                       amount, currency, status, attempts, next_attempt_at, correlation_id,
                                       created_at, updated_at)
-                values (:id, :key, :fp, :from, :to, :amount, :currency, 'PENDING', 0, :next, :corr, :created,
+                values (:id, :key, :initiator, :fp, :from, :to, :amount, :currency, 'PENDING', 0, :next, :corr, :created,
                         :created)
-                on conflict (idempotency_key) do nothing""")
-                .param("id", t.id()).param("key", t.idempotencyKey()).param("fp", t.fingerprint())
+                on conflict (initiated_by, idempotency_key) do nothing""")
+                .param("id", t.id()).param("key", t.idempotencyKey()).param("initiator", t.initiatedBy())
+                .param("fp", t.fingerprint())
                 .param("from", t.fromAccountId()).param("to", t.toAccountId())
                 .param("amount", t.amount().amount()).param("currency", t.amount().currency().getCurrencyCode())
                 .param("next", utc(firstAttemptAt)).param("corr", correlationId).param("created", utc(t.createdAt()))
@@ -63,8 +64,9 @@ class JdbcTransferRepository implements TransferRepository {
     }
 
     @Override
-    public Optional<Transfer> findByIdempotencyKey(UUID key) {
-        return jdbc.sql("select " + COLUMNS + " from transfer where idempotency_key = :key").param("key", key)
+    public Optional<Transfer> findByIdempotencyKey(UUID initiatedBy, UUID key) {
+        return jdbc.sql("select " + COLUMNS + " from transfer where initiated_by = :initiator and idempotency_key = :key")
+                .param("initiator", initiatedBy).param("key", key)
                 .query((rs, i) -> map(rs)).optional();
     }
 
@@ -122,7 +124,7 @@ class JdbcTransferRepository implements TransferRepository {
     private static Transfer map(ResultSet rs) throws SQLException {
         String failure = rs.getString("failure_code");
         return Transfer.restore(rs.getObject("id", UUID.class), rs.getObject("idempotency_key", UUID.class),
-                rs.getString("request_fingerprint"), rs.getObject("from_account_id", UUID.class),
+                rs.getObject("initiated_by", UUID.class), rs.getString("request_fingerprint"), rs.getObject("from_account_id", UUID.class),
                 rs.getObject("to_account_id", UUID.class),
                 new Money(rs.getBigDecimal("amount"), Currency.getInstance(rs.getString("currency"))),
                 TransferStatus.valueOf(rs.getString("status")), failure == null ? null : FailureCode.valueOf(failure),

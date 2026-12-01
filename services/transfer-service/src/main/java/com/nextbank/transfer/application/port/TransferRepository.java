@@ -20,7 +20,8 @@ public interface TransferRepository {
 
     Optional<Transfer> findById(UUID id);
 
-    Optional<Transfer> findByIdempotencyKey(UUID key);
+    /** Idempotency keys are scoped to the initiator: the same key from two users identifies two different transfers. */
+    Optional<Transfer> findByIdempotencyKey(UUID initiatedBy, UUID key);
 
     /** Leases up to {@code max} due PENDING transfers. Concurrent callers never receive the same row. */
     List<ClaimedTransfer> claimDue(int max, Instant now, Duration lease);

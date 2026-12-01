@@ -23,6 +23,13 @@ these documents, never on the producer's code.
   (a new folder, e.g. `v2/`) and keep emitting the old one until every consumer has migrated.
 - Money is a decimal **string** plus a currency, never a number.
 
+## Enumerated values
+
+`TransferFailed.data.failureCode` is currently one of `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`,
+`ACCOUNT_NOT_ACTIVE`, `REJECTED_BY_LEDGER`, `NOT_AUTHORIZED`, `LEDGER_PROTOCOL_ERROR`.
+New codes may be added without a version bump, so **a consumer must treat an unknown code as a generic failure**
+(the notification service does).
+
 ## Files
 
 `v1/*.example.json` are golden examples. Producer tests assert that their serialised events have exactly the same

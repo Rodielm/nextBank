@@ -52,7 +52,7 @@ class TransferProcessorTest {
         RetryPolicy retry = new RetryPolicy(Duration.ofSeconds(1), Duration.ofSeconds(60), new Random(3));
         processor = new TransferProcessor(repository, ledger, inline, events, retry, Clock.fixed(NOW, ZoneOffset.UTC), 10,
                 Duration.ofSeconds(30));
-        Transfer t = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+        Transfer t = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 Money.eur("5.00"), NOW);
         claim = new ClaimedTransfer(t, UUID.randomUUID(), 3, "trace-7");
         when(repository.claimDue(10, NOW, Duration.ofSeconds(30))).thenReturn(List.of(claim));
@@ -125,7 +125,7 @@ class TransferProcessorTest {
 
     @Test
     void oneTransferFailingToBeRecordedDoesNotStarveTheRestOfTheBatch() {
-        Transfer other = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+        Transfer other = Transfer.accept(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 Money.eur("7.00"), NOW);
         ClaimedTransfer second = new ClaimedTransfer(other, UUID.randomUUID(), 1, null);
         when(repository.claimDue(10, NOW, Duration.ofSeconds(30))).thenReturn(List.of(claim, second));

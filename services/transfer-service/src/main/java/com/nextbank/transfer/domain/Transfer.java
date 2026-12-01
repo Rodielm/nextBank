@@ -17,6 +17,7 @@ public final class Transfer {
 
     private final UUID id;
     private final UUID idempotencyKey;
+    private final UUID initiatedBy;
     private final String fingerprint;
     private final UUID fromAccountId;
     private final UUID toAccountId;
@@ -27,11 +28,12 @@ public final class Transfer {
     private UUID ledgerTransactionId;
     private Instant updatedAt;
 
-    private Transfer(UUID id, UUID idempotencyKey, String fingerprint, UUID fromAccountId, UUID toAccountId,
-            Money amount, TransferStatus status, FailureCode failureCode, UUID ledgerTransactionId,
+    private Transfer(UUID id, UUID idempotencyKey, UUID initiatedBy, String fingerprint, UUID fromAccountId,
+            UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode, UUID ledgerTransactionId,
             Instant createdAt, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "id");
         this.idempotencyKey = Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+        this.initiatedBy = Objects.requireNonNull(initiatedBy, "initiatedBy");
         this.fingerprint = Objects.requireNonNull(fingerprint, "fingerprint");
         this.fromAccountId = Objects.requireNonNull(fromAccountId, "fromAccountId");
         this.toAccountId = Objects.requireNonNull(toAccountId, "toAccountId");
@@ -44,8 +46,8 @@ public final class Transfer {
     }
 
     /** Accepts a new request. Validates what this context can know without asking the ledger. */
-    public static Transfer accept(UUID id, UUID idempotencyKey, UUID fromAccountId, UUID toAccountId, Money amount,
-            Instant now) {
+    public static Transfer accept(UUID id, UUID idempotencyKey, UUID initiatedBy, UUID fromAccountId,
+            UUID toAccountId, Money amount, Instant now) {
         Objects.requireNonNull(amount, "amount");
         if (!amount.isPositive()) {
             throw new NonPositiveAmountException(amount);
@@ -53,14 +55,14 @@ public final class Transfer {
         if (Objects.equals(fromAccountId, toAccountId)) {
             throw new SameAccountException(fromAccountId);
         }
-        return new Transfer(id, idempotencyKey, fingerprint(fromAccountId, toAccountId, amount), fromAccountId,
-                toAccountId, amount, TransferStatus.PENDING, null, null, now, now);
+        return new Transfer(id, idempotencyKey, initiatedBy, fingerprint(fromAccountId, toAccountId, amount),
+                fromAccountId, toAccountId, amount, TransferStatus.PENDING, null, null, now, now);
     }
 
-    public static Transfer restore(UUID id, UUID idempotencyKey, String fingerprint, UUID fromAccountId,
-            UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode,
+    public static Transfer restore(UUID id, UUID idempotencyKey, UUID initiatedBy, String fingerprint,
+            UUID fromAccountId, UUID toAccountId, Money amount, TransferStatus status, FailureCode failureCode,
             UUID ledgerTransactionId, Instant createdAt, Instant updatedAt) {
-        return new Transfer(id, idempotencyKey, fingerprint, fromAccountId, toAccountId, amount, status,
+        return new Transfer(id, idempotencyKey, initiatedBy, fingerprint, fromAccountId, toAccountId, amount, status,
                 failureCode, ledgerTransactionId, createdAt, updatedAt);
     }
 
@@ -101,6 +103,8 @@ public final class Transfer {
 
     public UUID id() { return id; }
     public UUID idempotencyKey() { return idempotencyKey; }
+    /** The user (token subject) who requested the transfer and the only non-admin who may read it. */
+    public UUID initiatedBy() { return initiatedBy; }
     public String fingerprint() { return fingerprint; }
     public UUID fromAccountId() { return fromAccountId; }
     public UUID toAccountId() { return toAccountId; }
