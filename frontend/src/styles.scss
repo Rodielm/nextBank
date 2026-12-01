@@ -50,5 +50,5 @@ th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--
 .summary div { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; }
 .summary dt { color: var(--muted); font-size: .85rem; } .summary dd { margin: 0; }
 .cards { list-style: none; padding: 0; display: grid; gap: .5rem; }
-.cards li { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; }
+.cards li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; }
 @media (max-width: 40rem) { table { display: block; overflow-x: auto; } .top { padding: .5rem; } }

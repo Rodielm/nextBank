@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, first } from 'rxjs';
 import { AuthService } from './core/auth/auth.service';
 
 @Component({
@@ -31,9 +33,23 @@ import { AuthService } from './core/auth/auth.service';
         <button type="button" (click)="auth.login('/')">Sign in</button>
       }
     </header>
+    @if (auth.initError()) {
+      <p class="banner error" role="alert">{{ auth.initError() }}</p>
+    }
     <main><router-outlet /></main>
   `,
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  constructor() {
+    // Resume where the user was going before the sign-in redirect, after the router's first navigation.
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), first(), takeUntilDestroyed()).subscribe(() => {
+      const url = this.auth.consumeReturnUrl();
+      if (url) {
+        void this.router.navigateByUrl(url, { replaceUrl: true });
+      }
+    });
+  }
 }
