@@ -17,6 +17,7 @@ flowchart LR
         T[Transfer Service :8081]
         A[Account Service :8080<br/>authoritative ledger]
         C[Customer Service :8083]
+        R[Risk Service :8084]
         N[Notification Service :8082]
     end
     subgraph aws["AWS (emulated locally by Floci)"]
@@ -30,6 +31,7 @@ flowchart LR
     client -->|"POST /transfers 202<br/>(bearer token)"| T
     client -->|"accounts (bearer token)"| A
     T -->|"client credentials"| KC
+    T -->|"risk-reviewed transfers:<br/>assess (own service identity)"| R
     T -->|"idempotent ledger command<br/>(service token, timeout, circuit breaker)"| A
     A -->|outbox relay| SNS1
     T -->|outbox relay| SNS2
@@ -49,6 +51,10 @@ deployed independently. Services never read each other's tables; they talk throu
 ## Implemented
 
 **Account Service** — the single source of truth for money.
+- **Fund holds**: money can be set aside for a pending transfer. `available = balance - reserved`, and every debit
+  (holds and plain transfers alike) is checked against it, with a database constraint as the last line of defence.
+  Reserve, settle and release are idempotent; settling writes the journal and resolves the hold in one transaction;
+  holds expire and a janitor gives the money back, so a lost orchestrator cannot lock funds forever.
 - Double-entry, **append-only ledger**: every journal transaction must sum to zero; updates and deletes are
   refused by the database itself (triggers), as are unbalanced journals (deferred constraint) and negative customer
   balances.
@@ -58,12 +64,26 @@ deployed independently. Services never read each other's tables; they talk throu
 - REST API with RFC 9457 problem documents, keyset pagination, OpenAPI.
 - Publishes `AccountOpened` through a **transactional outbox**.
 
+**Risk Service** — decides whether a large transfer may proceed (internal API, own service identity).
+- Rules: a single transfer above 10 000.00, more than 5 approved transfers per user in 10 minutes, or more than
+  20 000.00 approved in a rolling 24 hours. Every limit is configuration. Only approved transfers count, so a
+  rejected attempt cannot lock a customer out.
+- **Idempotent by transfer id**: a retry gets the original decision even if the history changed meanwhile, and a
+  stored decision cannot be altered or deleted (the database refuses). Concurrent assessments of one user are
+  serialised in PostgreSQL, so the limits are exact across replicas.
+
 **Transfer Service** — the transfer lifecycle.
 - `POST /api/v1/transfers` with `Idempotency-Key` returns **202** and a status resource; the work is queued durably.
 - A worker drives each transfer to `COMPLETED` / `FAILED` by calling the ledger. The call has timeouts and a
   circuit breaker. An *uncertain* outcome (timeout, 5xx) is **retried, never failed**: the ledger command is
   idempotent, so a retry cannot move money twice, even after a crash between the ledger commit and the bookkeeping.
 - Publishes `TransferCompleted` / `TransferFailed`; the outcome and its event are written atomically.
+- **Risk-reviewed transfers (saga, ADR-0013)**: from 1 000.00 EUR (configurable) a transfer is **reserved** on the
+  source account, **assessed** by the risk service and then **settled**; any refusal **releases** the money and the
+  transfer fails with its reason (`RISK_REJECTED`, `HOLD_EXPIRED`, `INSUFFICIENT_FUNDS`...). The step is stored with
+  the transfer and advanced by a compare-and-set that only the lease holder can win, so a crash resumes where it
+  stopped and no step runs twice. If risk or the ledger gives no answer the transfer waits with the money held; it is
+  never failed on an unknown outcome. Smaller transfers keep the single-transaction path.
 
 **Customer Service** — who the customers are.
 - A customer registers or updates their own profile with `PUT /api/v1/customers/me` (idempotent; the id is the
@@ -102,8 +122,7 @@ deployed independently. Services never read each other's tables; they talk throu
   framework code.
 
 ## Planned (not built yet)
-Fund reservations and a risk/settlement saga,
-statements (PDF/S3), scheduled transfers, Angular dashboard, Kafka comparison, virtual-thread/CompletableFuture
+Statements (PDF/S3), scheduled transfers, Angular dashboard, Kafka comparison, virtual-thread/CompletableFuture
 benchmarks, OpenTelemetry/Prometheus/Grafana, Terraform and any real AWS deployment.
 
 ## Delivery guarantees (what is and is not promised)
@@ -121,6 +140,7 @@ make build    # build the service jars
 make test     # run every test suite (Testcontainers needs Docker)
 make demo     # event-driven failure scenarios on the real services (prints PASS/FAIL)
 make demo-security   # try to break the security: forged tokens, privilege escalation, BOLA, theft, PKCE
+make demo-saga       # risk-reviewed transfers: reserve/assess/settle, compensation, risk down, crash, expiry, velocity
 make down     # stop (keeps data)   |   make reset   # stop and DELETE local data
 ```
 
@@ -129,6 +149,7 @@ make down     # stop (keeps data)   |   make reset   # stop and DELETE local dat
 | Account | 8080 | http://127.0.0.1:8080/swagger-ui.html |
 | Transfer | 8081 | http://127.0.0.1:8081/swagger-ui.html |
 | Customer | 8083 | http://127.0.0.1:8083/swagger-ui.html |
+| Risk | 8084 | http://127.0.0.1:8084/swagger-ui.html (internal API: service tokens only) |
 | Notification | 8082 | (events only) |
 | Mailpit UI | 8025 | http://127.0.0.1:8025 |
 | Keycloak | 8180 | http://127.0.0.1:8180 (admin password in `.env`) |
@@ -149,6 +170,17 @@ dead-lettered without blocking healthy traffic · a dead-lettered event recovere
 accounts and transfers keep working and their events accumulate in the outboxes and flush on recovery · events
 **lost by a topic with no subscribers, recovered by replaying the outbox** (already-delivered events cause no
 duplicate email).
+
+### What `make demo-saga` demonstrates
+On the real services, Keycloak and PostgreSQL: a 1 500.00 transfer is reserved, approved and settled (one journal
+transaction, nothing left reserved) · below 1 000.00 the plain path is used (no hold, no risk call) · a transfer above the
+risk limit is **released and failed** with the specific reason recorded by risk · no money at the reservation, or an
+account that is not yours, fails before risk is ever asked · **risk goes down while the money is held**: the transfer
+waits, the held money cannot be spent by a plain transfer but what is still available can · the **transfer service is
+killed with SIGKILL mid-saga** and resumes at the stored step without a second reservation, moving the money exactly once
+· a **hold that expires** is released by the janitor and the late approval cannot settle it (`HOLD_EXPIRED`) · the
+sixth approved transfer in the window is refused (velocity) · at the end the ledger sums to zero, no hold is left HELD and
+no transfer is stuck.
 
 ### What `make demo-security` demonstrates
 Tampered, unsigned, expired and wrong-audience tokens refused · a customer cannot create money, open an account in
@@ -181,3 +213,9 @@ the suite fails.
   operator tooling to inspect or cancel it yet.
 - `FUNDING` is a single hot row (simulated money creation serialises on it); transfers between customers do not
   touch it. It has not been benchmarked.
+- **Saga**: a risk-reviewed transfer waits (money held) while risk is down, until the hold expires (15 minutes by
+  default) and it fails with `HOLD_EXPIRED`. If a release ever finds the money already settled the transfer is not
+  failed: it is retried and logged as `RECONCILE`, and there is no operator tooling for that case yet. Risk decisions
+  are keyed by user and use a rolling window, not a calendar day. Blocking a customer is not yet enforced by the
+  account and transfer services.
+- The risk rules are deliberately simple (three thresholds). They show the saga's mechanics, not fraud detection.
