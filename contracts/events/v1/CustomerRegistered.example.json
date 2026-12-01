@@ -1,0 +1,13 @@
+{
+  "eventId": "5b1d7c2e-8a3f-4e6b-9c0d-1e2f3a4b5c6d",
+  "eventType": "CustomerRegistered",
+  "eventVersion": 1,
+  "source": "customer-service",
+  "occurredAt": "2026-12-01T09:00:00.123456Z",
+  "correlationId": "trace-123",
+  "data": {
+    "customerId": "6f1c2f0e-0a56-4a1e-9d58-3b1a1a1a1a1a",
+    "fullName": "Alice Example",
+    "email": "alice@example.test"
+  }
+}

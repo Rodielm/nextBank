@@ -30,6 +30,13 @@ the transfer. It is the recipient of a failure notice, which is NOT necessarily 
 user may try to move money out of an account that is not theirs). It is optional for consumers: events published
 before it existed lack it, and a consumer must fall back gracefully.
 
+## Customer events
+
+`CustomerRegistered` and `CustomerEmailChanged` carry the customer's current `fullName` and `email` in full (state,
+not a delta), so a consumer that missed or reordered an earlier event still converges on the latest one it sees. The
+data is fictional; in a real system these events would carry personal data and need encryption in transit and at
+rest plus a retention policy (see the threat model).
+
 ## Enumerated values
 
 `TransferFailed.data.failureCode` is currently one of `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`,
