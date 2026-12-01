@@ -1,0 +1,7 @@
+{
+  "/api/v1/accounts": { "target": "http://127.0.0.1:8080", "secure": false },
+  "/api/v1/admin/accounts": { "target": "http://127.0.0.1:8080", "secure": false },
+  "/api/v1/transfers": { "target": "http://127.0.0.1:8081", "secure": false },
+  "/api/v1/customers": { "target": "http://127.0.0.1:8083", "secure": false },
+  "/api/v1/admin/customers": { "target": "http://127.0.0.1:8083", "secure": false }
+}
