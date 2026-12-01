@@ -16,6 +16,8 @@ import java.net.URI;
 import java.util.Currency;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,23 +49,25 @@ class AccountController {
 
     @PostMapping
     @Operation(summary = "Open an account for a customer (EUR only in the MVP)")
-    ResponseEntity<AccountResponse> open(@Valid @RequestBody CreateAccountRequest request) {
-        Account account = lifecycle.open(new CustomerId(request.customerId()), Currency.getInstance(request.currency()));
+    ResponseEntity<AccountResponse> open(@Valid @RequestBody CreateAccountRequest request, @AuthenticationPrincipal Jwt jwt) {
+        Account account = lifecycle.open(JwtCallers.from(jwt), new CustomerId(request.customerId()),
+                Currency.getInstance(request.currency()));
         return ResponseEntity.created(URI.create("/api/v1/accounts/" + account.id())).body(mapper.toResponse(account));
     }
 
     @GetMapping("/{accountId}")
     @Operation(summary = "Get an account with its current balance")
-    AccountResponse get(@PathVariable UUID accountId) {
-        return mapper.toResponse(lifecycle.get(new AccountId(accountId)));
+    AccountResponse get(@PathVariable UUID accountId, @AuthenticationPrincipal Jwt jwt) {
+        return mapper.toResponse(lifecycle.get(JwtCallers.from(jwt), new AccountId(accountId)));
     }
 
     @GetMapping("/{accountId}/transactions")
     @Operation(summary = "List ledger entries of an account, newest first, with keyset pagination")
     EntryPageResponse transactions(@PathVariable UUID accountId,
             @Parameter(description = "1-100, default 20") @RequestParam(required = false) Integer limit,
-            @Parameter(description = "Opaque cursor from the previous page") @RequestParam(required = false) String cursor) {
-        EntryPage page = queries.entries(new AccountId(accountId), CursorCodec.decode(cursor), limit);
+            @Parameter(description = "Opaque cursor from the previous page") @RequestParam(required = false) String cursor,
+            @AuthenticationPrincipal Jwt jwt) {
+        EntryPage page = queries.entries(JwtCallers.from(jwt), new AccountId(accountId), CursorCodec.decode(cursor), limit);
         return new EntryPageResponse(page.items().stream().map(mapper::toResponse).toList(),
                 page.next() == null ? null : CursorCodec.encode(page.next()));
     }
@@ -71,8 +75,10 @@ class AccountController {
     @PostMapping("/{accountId}/fundings")
     @Operation(summary = "Add simulated money. Idempotent by Idempotency-Key: 201 first time, 200 on replay")
     ResponseEntity<JournalResponse> fund(@PathVariable UUID accountId,
-            @RequestHeader("Idempotency-Key") UUID idempotencyKey, @Valid @RequestBody FundingRequest request) {
-        PostingResult result = funding.fund(idempotencyKey, new AccountId(accountId), mapper.toMoney(request.amount()));
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey, @Valid @RequestBody FundingRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        PostingResult result = funding.fund(JwtCallers.from(jwt), idempotencyKey, new AccountId(accountId),
+                mapper.toMoney(request.amount()));
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(mapper.toResponse(result.transaction()));
     }

@@ -32,9 +32,9 @@ class AccountLifecycleIntegrationTest {
     @Test
     void opensAndReloadsAnAccountFromTheDatabase() {
         CustomerId owner = new CustomerId(UUID.randomUUID());
-        Account opened = lifecycle.open(owner, EUR);
+        Account opened = lifecycle.open(Callers.ADMIN, owner, EUR);
 
-        Account loaded = lifecycle.get(opened.id());
+        Account loaded = lifecycle.get(Callers.ADMIN, opened.id());
         assertThat(loaded.customerId()).isEqualTo(owner);
         assertThat(loaded.status()).isEqualTo(AccountStatus.OPEN);
         assertThat(loaded.balance()).isEqualTo(Money.eur("0.00"));
@@ -43,33 +43,33 @@ class AccountLifecycleIntegrationTest {
 
     @Test
     void onlyEurIsSupportedInTheMvp() {
-        assertThatThrownBy(() -> lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("USD")))
+        assertThatThrownBy(() -> lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("USD")))
                 .isInstanceOf(UnsupportedCurrencyException.class);
     }
 
     @Test
     void freezeUnfreezeAndClosePersist() {
-        AccountId id = lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id();
-        lifecycle.freeze(id);
-        assertThat(lifecycle.get(id).status()).isEqualTo(AccountStatus.FROZEN);
-        lifecycle.unfreeze(id);
-        assertThat(lifecycle.get(id).status()).isEqualTo(AccountStatus.OPEN);
-        lifecycle.close(id);
-        assertThat(lifecycle.get(id).status()).isEqualTo(AccountStatus.CLOSED);
-        assertThatThrownBy(() -> lifecycle.freeze(id)).isInstanceOf(InvalidAccountStateException.class);
+        AccountId id = lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id();
+        lifecycle.freeze(Callers.ADMIN, id);
+        assertThat(lifecycle.get(Callers.ADMIN, id).status()).isEqualTo(AccountStatus.FROZEN);
+        lifecycle.unfreeze(Callers.ADMIN, id);
+        assertThat(lifecycle.get(Callers.ADMIN, id).status()).isEqualTo(AccountStatus.OPEN);
+        lifecycle.close(Callers.ADMIN, id);
+        assertThat(lifecycle.get(Callers.ADMIN, id).status()).isEqualTo(AccountStatus.CLOSED);
+        assertThatThrownBy(() -> lifecycle.freeze(Callers.ADMIN, id)).isInstanceOf(InvalidAccountStateException.class);
     }
 
     @Test
     void cannotCloseAnAccountThatHoldsMoney() {
-        AccountId id = lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id();
-        funding.fund(UUID.randomUUID(), id, Money.eur("10.00"));
-        assertThatThrownBy(() -> lifecycle.close(id)).isInstanceOf(InvalidAccountStateException.class);
-        assertThat(lifecycle.get(id).status()).isEqualTo(AccountStatus.OPEN);
+        AccountId id = lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id();
+        funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur("10.00"));
+        assertThatThrownBy(() -> lifecycle.close(Callers.ADMIN, id)).isInstanceOf(InvalidAccountStateException.class);
+        assertThat(lifecycle.get(Callers.ADMIN, id).status()).isEqualTo(AccountStatus.OPEN);
     }
 
     @Test
     void unknownAccountIsReportedAsNotFound() {
-        assertThatThrownBy(() -> lifecycle.get(AccountId.newId())).isInstanceOf(AccountNotFoundException.class);
-        assertThatThrownBy(() -> lifecycle.freeze(AccountId.newId())).isInstanceOf(AccountNotFoundException.class);
+        assertThatThrownBy(() -> lifecycle.get(Callers.ADMIN, AccountId.newId())).isInstanceOf(AccountNotFoundException.class);
+        assertThatThrownBy(() -> lifecycle.freeze(Callers.ADMIN, AccountId.newId())).isInstanceOf(AccountNotFoundException.class);
     }
 }

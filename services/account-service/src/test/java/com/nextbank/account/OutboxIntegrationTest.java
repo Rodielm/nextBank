@@ -56,7 +56,7 @@ class OutboxIntegrationTest {
         MDC.put("correlationId", "trace-outbox");
         UUID accountId;
         try {
-            accountId = lifecycle.open(new CustomerId(customer), EUR).id().value();
+            accountId = lifecycle.open(Callers.ADMIN, new CustomerId(customer), EUR).id().value();
         } finally {
             MDC.remove("correlationId");
         }
@@ -74,7 +74,7 @@ class OutboxIntegrationTest {
     void aRolledBackBusinessTransactionLeavesNeitherTheAccountNorTheEvent() {
         UUID customer = UUID.randomUUID();
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
-            lifecycle.open(new CustomerId(customer), EUR); // joins this transaction, writes account + outbox row
+            lifecycle.open(Callers.ADMIN, new CustomerId(customer), EUR); // joins this transaction, writes account + outbox row
             throw new IllegalStateException("something later in the use case failed");
         })).isInstanceOf(IllegalStateException.class);
 
@@ -91,7 +91,7 @@ class OutboxIntegrationTest {
 
     @Test
     void aFailedOpeningStoresNoEvent() {
-        assertThatThrownBy(() -> lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("USD")))
+        assertThatThrownBy(() -> lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("USD")))
                 .isInstanceOf(RuntimeException.class);
         assertThat(outboxRows()).isZero();
     }
@@ -100,7 +100,7 @@ class OutboxIntegrationTest {
 
     private void openAccounts(int n) {
         for (int i = 0; i < n; i++) {
-            lifecycle.open(new CustomerId(UUID.randomUUID()), EUR);
+            lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR);
         }
     }
 

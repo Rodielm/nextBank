@@ -16,26 +16,32 @@ import io.restassured.specification.RequestSpecification;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class AccountApiIntegrationTest {
+class AccountApiIntegrationTest extends AbstractApiTest {
 
     static final String PROBLEM = "application/problem+json";
 
-    @LocalServerPort
-    int port;
+    static final String ADMIN_TOKEN = TestJwt.admin();
+    static final String SERVICE_TOKEN = TestJwt.service();
+    /** Which customer owns each account opened by these tests (the ledger needs it as `initiatedBy`). */
+    static final Map<String, String> OWNERS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** The public API as an administrator, so these tests focus on API behaviour; security has its own suite. */
     private RequestSpecification api() {
-        return given().port(port).contentType(ContentType.JSON);
+        return given().port(port).contentType(ContentType.JSON).header("Authorization", "Bearer " + ADMIN_TOKEN);
+    }
+
+    /** The internal ledger API, as the Transfer Service calls it. */
+    private RequestSpecification internal() {
+        return given().port(port).contentType(ContentType.JSON).header("Authorization", "Bearer " + SERVICE_TOKEN);
     }
 
     private String openAccount() {
-        return api().body(Map.of("customerId", UUID.randomUUID().toString(), "currency", "EUR"))
+        String customer = UUID.randomUUID().toString();
+        String id = api().body(Map.of("customerId", customer, "currency", "EUR"))
                 .post("/api/v1/accounts").then().statusCode(201).extract().path("id");
+        OWNERS.put(id, customer);
+        return id;
     }
 
     private void fund(String accountId, String amount) {
@@ -63,6 +69,7 @@ class AccountApiIntegrationTest {
                 .body("openedAt", notNullValue())
                 .extract();
         String id = created.path("id");
+        OWNERS.put(id, customer);
         org.assertj.core.api.Assertions.assertThat(created.header("Location")).endsWith("/api/v1/accounts/" + id);
 
         api().get("/api/v1/accounts/{id}", id).then().statusCode(200)
@@ -232,7 +239,8 @@ class AccountApiIntegrationTest {
     // ---- internal transfers ---------------------------------------------------------------------
 
     private Map<String, Object> transfer(String transferId, String from, String to, String amount) {
-        return Map.of("transferId", transferId, "fromAccountId", from, "toAccountId", to, "amount", money(amount));
+        return Map.of("transferId", transferId, "initiatedBy", OWNERS.getOrDefault(from, UUID.randomUUID().toString()),
+                "fromAccountId", from, "toAccountId", to, "amount", money(amount));
     }
 
     @Test
@@ -243,10 +251,10 @@ class AccountApiIntegrationTest {
         String transferId = UUID.randomUUID().toString();
         var body = transfer(transferId, from, to, "40.00");
 
-        String tx = api().body(body).post("/internal/v1/ledger/transfers").then().statusCode(201)
+        String tx = internal().body(body).post("/internal/v1/ledger/transfers").then().statusCode(201)
                 .body("type", equalTo("TRANSFER")).body("reference", equalTo(transferId)).body("entries", hasSize(2))
                 .extract().path("transactionId");
-        api().body(body).post("/internal/v1/ledger/transfers").then().statusCode(200).body("transactionId", equalTo(tx));
+        internal().body(body).post("/internal/v1/ledger/transfers").then().statusCode(200).body("transactionId", equalTo(tx));
 
         api().get("/api/v1/accounts/{id}", from).then().body("balance.amount", equalTo("60.00"));
         api().get("/api/v1/accounts/{id}", to).then().body("balance.amount", equalTo("40.00"));
@@ -257,7 +265,7 @@ class AccountApiIntegrationTest {
         String from = openAccount();
         String to = openAccount();
         fund(from, "10.00");
-        api().body(transfer(UUID.randomUUID().toString(), from, to, "10.01")).post("/internal/v1/ledger/transfers")
+        internal().body(transfer(UUID.randomUUID().toString(), from, to, "10.01")).post("/internal/v1/ledger/transfers")
                 .then().statusCode(422).contentType(PROBLEM)
                 .body("type", equalTo("urn:nextbank:problem:insufficient-funds"))
                 .body("detail", not(containsString("10.00")));
@@ -270,16 +278,16 @@ class AccountApiIntegrationTest {
         String b = openAccount();
         fund(a, "50.00");
         String path = "/internal/v1/ledger/transfers";
-        api().body(transfer(UUID.randomUUID().toString(), a, a, "1.00")).post(path).then().statusCode(422);
-        api().body(transfer(UUID.randomUUID().toString(), a, b, "0.00")).post(path).then().statusCode(422);
-        api().body(transfer(UUID.randomUUID().toString(), a, UUID.randomUUID().toString(), "1.00")).post(path)
+        internal().body(transfer(UUID.randomUUID().toString(), a, a, "1.00")).post(path).then().statusCode(422);
+        internal().body(transfer(UUID.randomUUID().toString(), a, b, "0.00")).post(path).then().statusCode(422);
+        internal().body(transfer(UUID.randomUUID().toString(), a, UUID.randomUUID().toString(), "1.00")).post(path)
                 .then().statusCode(404);
 
         String id = UUID.randomUUID().toString();
-        api().body(transfer(id, a, b, "5.00")).post(path).then().statusCode(201);
-        api().body(transfer(id, a, b, "6.00")).post(path).then().statusCode(409)
+        internal().body(transfer(id, a, b, "5.00")).post(path).then().statusCode(201);
+        internal().body(transfer(id, a, b, "6.00")).post(path).then().statusCode(409)
                 .body("type", equalTo("urn:nextbank:problem:idempotency-conflict"));
-        api().body(Map.of("fromAccountId", a)).post(path).then().statusCode(400);
+        internal().body(Map.of("fromAccountId", a)).post(path).then().statusCode(400);
     }
 
     // ---- OpenAPI --------------------------------------------------------------------------------

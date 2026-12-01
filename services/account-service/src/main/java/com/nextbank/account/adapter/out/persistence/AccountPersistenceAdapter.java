@@ -50,6 +50,11 @@ class AccountPersistenceAdapter implements AccountRepository {
                 .map(AccountId::new);
     }
 
+    @Override
+    public Optional<CustomerId> findOwner(AccountId id) {
+        return jpa.findOwnerId(id.value()).map(CustomerId::new);
+    }
+
     private static Account toDomain(AccountJpaEntity e) {
         Currency currency = Currency.getInstance(e.currency);
         return Account.restore(new AccountId(e.id), e.customerId == null ? null : new CustomerId(e.customerId),

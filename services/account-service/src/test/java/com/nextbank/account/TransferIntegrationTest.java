@@ -38,8 +38,8 @@ class TransferIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     private AccountId fundedAccount(String amount) {
-        AccountId id = lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id();
-        funding.fund(UUID.randomUUID(), id, Money.eur(amount));
+        AccountId id = lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id();
+        funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur(amount));
         return id;
     }
 
@@ -57,7 +57,7 @@ class TransferIntegrationTest {
         AccountId to = fundedAccount("5.00");
         UUID ref = UUID.randomUUID();
 
-        PostingResult result = transfers.transfer(ref, from, to, Money.eur("40.25"));
+        PostingResult result = TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("40.25"));
 
         assertThat(result.replayed()).isFalse();
         assertThat(balanceOf(from)).isEqualByComparingTo("59.75");
@@ -69,7 +69,7 @@ class TransferIntegrationTest {
     @Test
     void canSpendExactlyTheWholeBalance() {
         AccountId from = fundedAccount("10.00");
-        transfers.transfer(UUID.randomUUID(), from, fundedAccount("0.01"), Money.eur("10.00"));
+        TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), from, fundedAccount("0.01"), Money.eur("10.00"));
         assertThat(balanceOf(from)).isEqualByComparingTo("0.00");
     }
 
@@ -79,7 +79,7 @@ class TransferIntegrationTest {
         AccountId to = fundedAccount("1.00");
         UUID ref = UUID.randomUUID();
 
-        assertThatThrownBy(() -> transfers.transfer(ref, from, to, Money.eur("10.01")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("10.01")))
                 .isInstanceOf(InsufficientFundsException.class);
 
         assertThat(balanceOf(from)).isEqualByComparingTo("10.00");
@@ -93,8 +93,8 @@ class TransferIntegrationTest {
         AccountId to = fundedAccount("1.00");
         UUID ref = UUID.randomUUID();
 
-        PostingResult first = transfers.transfer(ref, from, to, Money.eur("30.00"));
-        PostingResult second = transfers.transfer(ref, from, to, Money.eur("30.00"));
+        PostingResult first = TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("30.00"));
+        PostingResult second = TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("30.00"));
 
         assertThat(second.replayed()).isTrue();
         assertThat(second.transaction().id()).isEqualTo(first.transaction().id());
@@ -108,9 +108,9 @@ class TransferIntegrationTest {
         AccountId from = fundedAccount("30.00");
         AccountId to = fundedAccount("1.00");
         UUID ref = UUID.randomUUID();
-        transfers.transfer(ref, from, to, Money.eur("30.00")); // sender is now at 0.00
+        TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("30.00")); // sender is now at 0.00
 
-        assertThat(transfers.transfer(ref, from, to, Money.eur("30.00")).replayed()).isTrue();
+        assertThat(TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("30.00")).replayed()).isTrue();
         assertThat(balanceOf(from)).isEqualByComparingTo("0.00");
     }
 
@@ -119,11 +119,11 @@ class TransferIntegrationTest {
         AccountId from = fundedAccount("100.00");
         AccountId to = fundedAccount("1.00");
         UUID ref = UUID.randomUUID();
-        transfers.transfer(ref, from, to, Money.eur("10.00"));
+        TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("10.00"));
 
-        assertThatThrownBy(() -> transfers.transfer(ref, from, to, Money.eur("11.00"))).isInstanceOf(ReferenceConflictException.class);
-        assertThatThrownBy(() -> transfers.transfer(ref, to, from, Money.eur("10.00"))).isInstanceOf(ReferenceConflictException.class);
-        assertThatThrownBy(() -> transfers.transfer(ref, from, fundedAccount("1.00"), Money.eur("10.00")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, ref, from, to, Money.eur("11.00"))).isInstanceOf(ReferenceConflictException.class);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, ref, to, from, Money.eur("10.00"))).isInstanceOf(ReferenceConflictException.class);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, ref, from, fundedAccount("1.00"), Money.eur("10.00")))
                 .isInstanceOf(ReferenceConflictException.class);
         assertThat(balanceOf(from)).isEqualByComparingTo("90.00");
     }
@@ -132,12 +132,12 @@ class TransferIntegrationTest {
     void rejectsInvalidRequests() {
         AccountId a = fundedAccount("10.00");
         AccountId b = fundedAccount("10.00");
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), a, b, Money.eur("0"))).isInstanceOf(NonPositiveAmountException.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), a, b, Money.eur("-5"))).isInstanceOf(NonPositiveAmountException.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), a, a, Money.eur("1"))).isInstanceOf(SameAccountTransferException.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), a, AccountId.newId(), Money.eur("1")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, b, Money.eur("0"))).isInstanceOf(NonPositiveAmountException.class);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, b, Money.eur("-5"))).isInstanceOf(NonPositiveAmountException.class);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, a, Money.eur("1"))).isInstanceOf(SameAccountTransferException.class);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, AccountId.newId(), Money.eur("1")))
                 .isInstanceOf(AccountNotFoundException.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), a, b, Money.of("1.00", "USD")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, b, Money.of("1.00", "USD")))
                 .isInstanceOf(RuntimeException.class); // currency mismatch against EUR accounts
         assertThat(balanceOf(a)).isEqualByComparingTo("10.00");
     }
@@ -146,10 +146,10 @@ class TransferIntegrationTest {
     void frozenAndClosedAccountsCannotSendOrReceive() {
         AccountId frozen = fundedAccount("10.00");
         AccountId healthy = fundedAccount("10.00");
-        lifecycle.freeze(frozen);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), frozen, healthy, Money.eur("1")))
+        lifecycle.freeze(Callers.ADMIN, frozen);
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), frozen, healthy, Money.eur("1")))
                 .isInstanceOf(InvalidAccountStateException.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), healthy, frozen, Money.eur("1")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), healthy, frozen, Money.eur("1")))
                 .isInstanceOf(InvalidAccountStateException.class);
         assertThat(balanceOf(healthy)).isEqualByComparingTo("10.00");
     }
@@ -158,7 +158,7 @@ class TransferIntegrationTest {
     void theFundingAccountCannotTakePartInATransfer() {
         AccountId customer = fundedAccount("10.00");
         UUID fundingUuid = jdbc.queryForObject("select id from account where kind = 'FUNDING'", UUID.class);
-        assertThatThrownBy(() -> transfers.transfer(UUID.randomUUID(), customer, new AccountId(fundingUuid), Money.eur("1")))
+        assertThatThrownBy(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), customer, new AccountId(fundingUuid), Money.eur("1")))
                 .isInstanceOf(InvalidJournalException.class);
     }
 }

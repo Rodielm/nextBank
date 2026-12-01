@@ -2,6 +2,7 @@ package com.nextbank.account.application.port;
 
 import com.nextbank.account.domain.Account;
 import com.nextbank.account.domain.AccountId;
+import com.nextbank.account.domain.CustomerId;
 import java.util.Currency;
 import java.util.Optional;
 
@@ -21,4 +22,10 @@ public interface AccountRepository {
      * version conflict whenever another transaction changed the row in between.
      */
     Optional<AccountId> findFundingAccountId(Currency currency);
+
+    /**
+     * The owner of an account, read as a projection (no entity is loaded). Empty when the account does not exist
+     * or has no owner (the FUNDING account). Used to authorise before taking row locks.
+     */
+    Optional<CustomerId> findOwner(AccountId id);
 }

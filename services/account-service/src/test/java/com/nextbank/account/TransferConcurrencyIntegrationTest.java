@@ -45,8 +45,8 @@ class TransferConcurrencyIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     private AccountId fundedAccount(String amount) {
-        AccountId id = lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id();
-        funding.fund(UUID.randomUUID(), id, Money.eur(amount));
+        AccountId id = lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id();
+        funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur(amount));
         return id;
     }
 
@@ -76,7 +76,7 @@ class TransferConcurrencyIntegrationTest {
             } while (to.equals(from));
             Money amount = new Money(BigDecimal.valueOf(1 + rnd.nextInt(40_000), 2), EUR); // 0.01 .. 400.00
             AccountId f = from, t = to;
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), f, t, amount));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), f, t, amount));
         }
 
         List<Outcome<PostingResult>> outcomes = ConcurrentRunner.runAll(THREADS, tasks);
@@ -100,12 +100,12 @@ class TransferConcurrencyIntegrationTest {
         AccountId source = fundedAccount("100.00");
         List<AccountId> targets = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            targets.add(lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id());
+            targets.add(lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id());
         }
         List<Callable<PostingResult>> tasks = new ArrayList<>();
         for (int i = 0; i < 50; i++) {
             AccountId target = targets.get(i % targets.size());
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), source, target, Money.eur("30.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), source, target, Money.eur("30.00")));
         }
 
         List<Outcome<PostingResult>> outcomes = ConcurrentRunner.runAll(THREADS, tasks);
@@ -122,8 +122,8 @@ class TransferConcurrencyIntegrationTest {
         AccountId b = fundedAccount("10000.00");
         List<Callable<PostingResult>> tasks = new ArrayList<>();
         for (int i = 0; i < 100; i++) {
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), a, b, Money.eur("1.00")));
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), b, a, Money.eur("1.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, b, Money.eur("1.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), b, a, Money.eur("1.00")));
         }
         Collections.shuffle(tasks, new Random(7));
 
@@ -142,7 +142,7 @@ class TransferConcurrencyIntegrationTest {
         UUID transferId = UUID.randomUUID();
         List<Callable<PostingResult>> tasks = new ArrayList<>();
         for (int i = 0; i < THREADS; i++) {
-            tasks.add(() -> transfers.transfer(transferId, from, to, Money.eur("10.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, transferId, from, to, Money.eur("10.00")));
         }
 
         List<Outcome<PostingResult>> outcomes = ConcurrentRunner.runAll(THREADS, tasks);
@@ -160,9 +160,9 @@ class TransferConcurrencyIntegrationTest {
         AccountId b = fundedAccount("50.00");
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
-            tasks.add(() -> funding.fund(UUID.randomUUID(), a, Money.eur("1.00")));
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), a, b, Money.eur("1.00")));
-            tasks.add(() -> transfers.transfer(UUID.randomUUID(), b, a, Money.eur("1.00")));
+            tasks.add(() -> funding.fund(Callers.ADMIN, UUID.randomUUID(), a, Money.eur("1.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), a, b, Money.eur("1.00")));
+            tasks.add(() -> TestLedger.transfer(transfers, jdbc, UUID.randomUUID(), b, a, Money.eur("1.00")));
         }
         Collections.shuffle(tasks, new Random(11));
 

@@ -70,7 +70,7 @@ class OutboxBrokerOutageIntegrationTest {
     void eventsAccumulateWhileTheBrokerIsDownThenAllFlushWithNoneLost() {
         BROKER_UP.set(false);
         for (int i = 0; i < 5; i++) {
-            lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
+            lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
         }
 
         // the relay keeps trying and failing; nothing is dropped and nothing is marked published
@@ -90,7 +90,7 @@ class OutboxBrokerOutageIntegrationTest {
         BROKER_UP.set(false);
         long start = System.nanoTime();
         for (int i = 0; i < 10; i++) {
-            lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
+            lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
         }
         assertThat(Duration.ofNanos(System.nanoTime() - start)).as("the request path never touches the broker")
                 .isLessThan(Duration.ofSeconds(5));

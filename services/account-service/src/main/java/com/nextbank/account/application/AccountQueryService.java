@@ -2,6 +2,8 @@ package com.nextbank.account.application;
 
 import com.nextbank.account.application.port.AccountRepository;
 import com.nextbank.account.application.port.LedgerQueryRepository;
+import com.nextbank.account.application.security.AccountAccess;
+import com.nextbank.account.application.security.Caller;
 import com.nextbank.account.domain.AccountId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +23,13 @@ public class AccountQueryService {
         this.ledger = ledger;
     }
 
-    public EntryPage entries(AccountId accountId, EntryCursor after, Integer limit) {
+    public EntryPage entries(Caller caller, AccountId accountId, EntryCursor after, Integer limit) {
         int effective = limit == null ? DEFAULT_LIMIT : limit;
         if (effective < 1 || effective > MAX_LIMIT) {
             throw new InvalidPageRequestException("limit must be between 1 and " + MAX_LIMIT);
         }
-        accounts.findById(accountId).orElseThrow(() -> new AccountNotFoundException(accountId));
+        var account = accounts.findById(accountId).orElseThrow(() -> new AccountNotFoundException(accountId));
+        AccountAccess.requireVisible(caller, account);
         return ledger.findEntries(accountId, after, effective);
     }
 }

@@ -4,6 +4,8 @@ import com.nextbank.account.application.AccountNotFoundException;
 import com.nextbank.account.application.InvalidPageRequestException;
 import com.nextbank.account.application.ReferenceConflictException;
 import com.nextbank.account.application.UnsupportedCurrencyException;
+import com.nextbank.account.application.security.ForbiddenException;
+import com.nextbank.account.application.security.NotAccountOwnerException;
 import com.nextbank.account.domain.CurrencyMismatchException;
 import com.nextbank.account.domain.InsufficientFundsException;
 import com.nextbank.account.domain.InvalidAccountStateException;
@@ -50,6 +52,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail notFound(AccountNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "account-not-found", "Account not found", e.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    ProblemDetail forbidden(ForbiddenException e) {
+        return problem(HttpStatus.FORBIDDEN, "forbidden", "Forbidden", e.getMessage());
+    }
+
+    @ExceptionHandler(NotAccountOwnerException.class)
+    ProblemDetail notOwner(NotAccountOwnerException e) {
+        // generic on purpose: the same answer whether the account is someone else's or does not exist
+        return problem(HttpStatus.FORBIDDEN, "not-account-owner", "Not the account owner",
+                "The initiator does not own the source account.");
     }
 
     @ExceptionHandler(InsufficientFundsException.class)

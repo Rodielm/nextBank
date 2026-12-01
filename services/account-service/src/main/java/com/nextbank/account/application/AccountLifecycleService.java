@@ -3,6 +3,11 @@ package com.nextbank.account.application;
 import com.nextbank.account.application.event.AccountOpened;
 import com.nextbank.account.application.port.AccountRepository;
 import com.nextbank.account.application.port.EventPublisher;
+import com.nextbank.account.application.security.AccountAccess;
+import com.nextbank.account.application.security.Audit;
+import com.nextbank.account.application.security.Caller;
+import com.nextbank.account.application.security.ForbiddenException;
+import com.nextbank.account.application.security.Role;
 import com.nextbank.account.domain.Account;
 import com.nextbank.account.domain.AccountId;
 import com.nextbank.account.domain.CustomerId;
@@ -36,7 +41,14 @@ public class AccountLifecycleService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public Account open(CustomerId customerId, Currency currency) {
+    /** An admin may open an account for anyone; a customer only for themselves. */
+    public Account open(Caller caller, CustomerId customerId, Currency currency) {
+        boolean allowed = caller.has(Role.ADMIN)
+                || (caller.has(Role.CUSTOMER) && caller.subject().equals(customerId.value()));
+        if (!allowed) {
+            Audit.denied(caller, "account.open", "customer:" + customerId);
+            throw new ForbiddenException("You may only open accounts for yourself");
+        }
         if (!supportedCurrencies.contains(currency)) {
             throw new UnsupportedCurrencyException(currency);
         }
@@ -45,30 +57,41 @@ public class AccountLifecycleService {
         // same transaction as the insert: the event exists if and only if the account does
         events.publish(new AccountOpened(UUID.randomUUID(), account.openedAt(), MDC.get("correlationId"),
                 account.id().value(), customerId.value(), currency.getCurrencyCode()));
+        Audit.allowed(caller, "account.open", account.id().toString());
         return account;
     }
 
-    public Account freeze(AccountId id) {
-        return change(id, Account::freeze);
+    public Account freeze(Caller caller, AccountId id) {
+        return change(caller, "account.freeze", id, Account::freeze);
     }
 
-    public Account unfreeze(AccountId id) {
-        return change(id, Account::unfreeze);
+    public Account unfreeze(Caller caller, AccountId id) {
+        return change(caller, "account.unfreeze", id, Account::unfreeze);
     }
 
-    public Account close(AccountId id) {
-        return change(id, Account::close);
+    public Account close(Caller caller, AccountId id) {
+        return change(caller, "account.close", id, Account::close);
     }
 
+    /** Owner or admin; anyone else gets "not found" exactly as for an account that does not exist. */
     @Transactional(readOnly = true)
-    public Account get(AccountId id) {
-        return accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
+    public Account get(Caller caller, AccountId id) {
+        Account account = accounts.findById(id).orElseThrow(() -> new AccountNotFoundException(id));
+        return AccountAccess.requireVisible(caller, account);
     }
 
-    private Account change(AccountId id, java.util.function.Consumer<Account> action) {
+    /** State-changing administrative operations: admin only. */
+    private Account change(Caller caller, String action, AccountId id, java.util.function.Consumer<Account> change) {
+        try {
+            caller.require(Role.ADMIN);
+        } catch (ForbiddenException e) {
+            Audit.denied(caller, action, id.toString());
+            throw e;
+        }
         Account account = accounts.findByIdForUpdate(id).orElseThrow(() -> new AccountNotFoundException(id));
-        action.accept(account);
+        change.accept(account);
         accounts.save(account);
+        Audit.allowed(caller, action, id.toString());
         return account;
     }
 }

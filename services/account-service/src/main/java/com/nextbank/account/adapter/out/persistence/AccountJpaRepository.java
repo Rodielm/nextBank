@@ -18,6 +18,9 @@ interface AccountJpaRepository extends JpaRepository<AccountJpaEntity, UUID> {
     @Query("select a from AccountJpaEntity a where a.id = :id")
     Optional<AccountJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    @Query("select a.customerId from AccountJpaEntity a where a.id = :id")
+    Optional<UUID> findOwnerId(@Param("id") UUID id);
+
     @Query("select a.id from AccountJpaEntity a where a.kind = :kind and a.currency = :currency")
     Optional<UUID> findIdByKindAndCurrency(@Param("kind") String kind, @Param("currency") String currency);
 }

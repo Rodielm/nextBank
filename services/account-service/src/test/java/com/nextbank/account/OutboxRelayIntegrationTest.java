@@ -83,7 +83,7 @@ class OutboxRelayIntegrationTest {
     @Test
     void aCommittedAccountReachesTheQueueAndIsMarkedPublished() {
         UUID customer = UUID.randomUUID();
-        UUID accountId = lifecycle.open(new CustomerId(customer), Currency.getInstance("EUR")).id().value();
+        UUID accountId = lifecycle.open(Callers.ADMIN, new CustomerId(customer), Currency.getInstance("EUR")).id().value();
 
         List<Message> messages = receive(1);
 
@@ -102,7 +102,7 @@ class OutboxRelayIntegrationTest {
     void theEventOnTheWireMatchesTheDocumentedContract() throws Exception {
         org.slf4j.MDC.put("correlationId", "wire-trace"); // as the web filter does for a real request
         try {
-            lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
+            lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR"));
         } finally {
             org.slf4j.MDC.remove("correlationId");
         }
@@ -118,7 +118,7 @@ class OutboxRelayIntegrationTest {
         int n = 25;
         Set<UUID> expected = new HashSet<>();
         for (int i = 0; i < n; i++) {
-            expected.add(lifecycle.open(new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR")).id().value());
+            expected.add(lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), Currency.getInstance("EUR")).id().value());
         }
 
         Set<UUID> delivered = new HashSet<>();

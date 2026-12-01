@@ -1,6 +1,10 @@
 package com.nextbank.account.application;
 
 import com.nextbank.account.application.port.AccountRepository;
+import com.nextbank.account.application.security.Audit;
+import com.nextbank.account.application.security.Caller;
+import com.nextbank.account.application.security.ForbiddenException;
+import com.nextbank.account.application.security.Role;
 import com.nextbank.account.domain.AccountId;
 import com.nextbank.account.domain.JournalType;
 import com.nextbank.account.domain.Money;
@@ -26,13 +30,22 @@ public class FundingService {
         this.poster = poster;
     }
 
-    public PostingResult fund(UUID reference, AccountId targetId, Money amount) {
+    /** Creating money is a privileged operation: admin only. */
+    public PostingResult fund(Caller caller, UUID reference, AccountId targetId, Money amount) {
+        try {
+            caller.require(Role.ADMIN);
+        } catch (ForbiddenException e) {
+            Audit.denied(caller, "account.fund", targetId.toString());
+            throw e;
+        }
         if (!amount.isPositive()) {
             throw new NonPositiveAmountException(amount);
         }
         AccountId fundingId = accounts.findFundingAccountId(amount.currency())
                 .orElseThrow(() -> new UnsupportedCurrencyException(amount.currency()));
-        return poster.post(reference, JournalType.FUNDING, amount.currency(),
+        PostingResult result = poster.post(reference, JournalType.FUNDING, amount.currency(),
                 List.of(new Movement(targetId, amount), new Movement(fundingId, amount.negate())));
+        Audit.allowed(caller, "account.fund", targetId + " amount=" + amount + (result.replayed() ? " replay" : ""));
+        return result;
     }
 }

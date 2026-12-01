@@ -44,7 +44,7 @@ class LedgerIntegrationTest {
     @Autowired TransactionTemplate tx;
 
     private AccountId newAccount() {
-        return lifecycle.open(new CustomerId(UUID.randomUUID()), EUR).id();
+        return lifecycle.open(Callers.ADMIN, new CustomerId(UUID.randomUUID()), EUR).id();
     }
 
     private BigDecimal balanceOf(AccountId id) {
@@ -61,7 +61,7 @@ class LedgerIntegrationTest {
         BigDecimal fundingBefore = jdbc.queryForObject("select balance from account where kind = 'FUNDING'", BigDecimal.class);
         UUID ref = UUID.randomUUID();
 
-        PostingResult result = funding.fund(ref, id, Money.eur("100.00"));
+        PostingResult result = funding.fund(Callers.ADMIN, ref, id, Money.eur("100.00"));
 
         assertThat(result.replayed()).isFalse();
         assertThat(balanceOf(id)).isEqualByComparingTo("100.00");
@@ -78,8 +78,8 @@ class LedgerIntegrationTest {
     void duplicateReferenceReplaysWithoutCreatingMoneyTwice() {
         AccountId id = newAccount();
         UUID ref = UUID.randomUUID();
-        PostingResult first = funding.fund(ref, id, Money.eur("50.00"));
-        PostingResult second = funding.fund(ref, id, Money.eur("50.00"));
+        PostingResult first = funding.fund(Callers.ADMIN, ref, id, Money.eur("50.00"));
+        PostingResult second = funding.fund(Callers.ADMIN, ref, id, Money.eur("50.00"));
 
         assertThat(second.replayed()).isTrue();
         assertThat(second.transaction().id()).isEqualTo(first.transaction().id());
@@ -91,9 +91,9 @@ class LedgerIntegrationTest {
     void reusingAReferenceForDifferentContentIsAConflict() {
         AccountId id = newAccount();
         UUID ref = UUID.randomUUID();
-        funding.fund(ref, id, Money.eur("50.00"));
-        assertThatThrownBy(() -> funding.fund(ref, id, Money.eur("60.00"))).isInstanceOf(ReferenceConflictException.class);
-        assertThatThrownBy(() -> funding.fund(ref, newAccount(), Money.eur("50.00"))).isInstanceOf(ReferenceConflictException.class);
+        funding.fund(Callers.ADMIN, ref, id, Money.eur("50.00"));
+        assertThatThrownBy(() -> funding.fund(Callers.ADMIN, ref, id, Money.eur("60.00"))).isInstanceOf(ReferenceConflictException.class);
+        assertThatThrownBy(() -> funding.fund(Callers.ADMIN, ref, newAccount(), Money.eur("50.00"))).isInstanceOf(ReferenceConflictException.class);
         assertThat(balanceOf(id)).isEqualByComparingTo("50.00");
     }
 
@@ -108,7 +108,7 @@ class LedgerIntegrationTest {
         for (int i = 0; i < threads; i++) {
             Callable<PostingResult> task = () -> {
                 start.await();
-                return funding.fund(ref, id, Money.eur("25.00"));
+                return funding.fund(Callers.ADMIN, ref, id, Money.eur("25.00"));
             };
             futures.add(pool.submit(task));
         }
@@ -129,18 +129,18 @@ class LedgerIntegrationTest {
     @Test
     void rejectsNonPositiveAmounts() {
         AccountId id = newAccount();
-        assertThatThrownBy(() -> funding.fund(UUID.randomUUID(), id, Money.eur("0"))).isInstanceOf(NonPositiveAmountException.class);
-        assertThatThrownBy(() -> funding.fund(UUID.randomUUID(), id, Money.eur("-1.00"))).isInstanceOf(NonPositiveAmountException.class);
+        assertThatThrownBy(() -> funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur("0"))).isInstanceOf(NonPositiveAmountException.class);
+        assertThatThrownBy(() -> funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur("-1.00"))).isInstanceOf(NonPositiveAmountException.class);
     }
 
     @Test
     void failedFundingLeavesNoTraceBecauseTheWholeTransactionRollsBack() {
         AccountId id = newAccount();
-        lifecycle.freeze(id);
+        lifecycle.freeze(Callers.ADMIN, id);
         UUID ref = UUID.randomUUID();
         BigDecimal fundingBefore = jdbc.queryForObject("select balance from account where kind = 'FUNDING'", BigDecimal.class);
 
-        assertThatThrownBy(() -> funding.fund(ref, id, Money.eur("10.00"))).isInstanceOf(InvalidAccountStateException.class);
+        assertThatThrownBy(() -> funding.fund(Callers.ADMIN, ref, id, Money.eur("10.00"))).isInstanceOf(InvalidAccountStateException.class);
 
         assertThat(journalCount(ref)).isZero();
         assertThat(jdbc.queryForObject("select balance from account where kind = 'FUNDING'", BigDecimal.class))
@@ -150,7 +150,7 @@ class LedgerIntegrationTest {
     @Test
     void databaseRefusesToUpdateDeleteOrTruncateTheLedger() {
         AccountId id = newAccount();
-        funding.fund(UUID.randomUUID(), id, Money.eur("5.00"));
+        funding.fund(Callers.ADMIN, UUID.randomUUID(), id, Money.eur("5.00"));
         assertThatThrownBy(() -> jdbc.update("update ledger_entry set amount = amount + 1 where account_id = ?", id.value()))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.update("delete from ledger_entry where account_id = ?", id.value()))
@@ -183,7 +183,7 @@ class LedgerIntegrationTest {
 
     @Test
     void ledgerAlwaysReconcilesWithBalancesAndSumsToZero() {
-        funding.fund(UUID.randomUUID(), newAccount(), Money.eur("12.34"));
+        funding.fund(Callers.ADMIN, UUID.randomUUID(), newAccount(), Money.eur("12.34"));
         assertThat(jdbc.queryForObject("select coalesce(sum(amount), 0) from ledger_entry", BigDecimal.class)).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("select coalesce(sum(balance), 0) from account", BigDecimal.class)).isEqualByComparingTo("0");
         Integer drifted = jdbc.queryForObject(
