@@ -5,7 +5,9 @@ import com.nextbank.transfer.application.RetryPolicy;
 import com.nextbank.transfer.application.TransferInitiationService;
 import com.nextbank.transfer.application.TransferProcessor;
 import com.nextbank.transfer.application.TransferQueryService;
+import com.nextbank.transfer.application.port.EventPublisher;
 import com.nextbank.transfer.application.port.LedgerClient;
+import com.nextbank.transfer.application.port.TransactionRunner;
 import com.nextbank.transfer.application.port.TransferRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -48,10 +50,10 @@ class ApplicationConfig {
     }
 
     @Bean
-    TransferProcessor transferProcessor(TransferRepository repository, LedgerClient ledger, RetryPolicy retryPolicy,
-            Clock clock, @Value("${nextbank.transfer.processor.batch-size:20}") int batchSize,
+    TransferProcessor transferProcessor(TransferRepository repository, LedgerClient ledger,
+            TransactionRunner transactions, EventPublisher events, RetryPolicy retryPolicy, Clock clock, @Value("${nextbank.transfer.processor.batch-size:20}") int batchSize,
             @Value("${nextbank.transfer.processor.lease:30s}") Duration lease) {
-        return new TransferProcessor(repository, ledger, retryPolicy, clock, batchSize, lease);
+        return new TransferProcessor(repository, ledger, transactions, events, retryPolicy, clock, batchSize, lease);
     }
 
     @Bean

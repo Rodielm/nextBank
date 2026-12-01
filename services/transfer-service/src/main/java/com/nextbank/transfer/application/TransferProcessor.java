@@ -1,11 +1,16 @@
 package com.nextbank.transfer.application;
 
+import com.nextbank.transfer.application.event.TransferCompleted;
+import com.nextbank.transfer.application.event.TransferFailed;
+import com.nextbank.transfer.application.port.EventPublisher;
 import com.nextbank.transfer.application.port.LedgerClient;
+import com.nextbank.transfer.application.port.TransactionRunner;
 import com.nextbank.transfer.application.port.TransferRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -24,15 +29,19 @@ public class TransferProcessor {
 
     private final TransferRepository transfers;
     private final LedgerClient ledger;
+    private final TransactionRunner transactions;
+    private final EventPublisher events;
     private final RetryPolicy retryPolicy;
     private final Clock clock;
     private final int batchSize;
     private final Duration lease;
 
-    public TransferProcessor(TransferRepository transfers, LedgerClient ledger, RetryPolicy retryPolicy, Clock clock,
-            int batchSize, Duration lease) {
+    public TransferProcessor(TransferRepository transfers, LedgerClient ledger, TransactionRunner transactions,
+            EventPublisher events, RetryPolicy retryPolicy, Clock clock, int batchSize, Duration lease) {
         this.transfers = transfers;
         this.ledger = ledger;
+        this.transactions = transactions;
+        this.events = events;
         this.retryPolicy = retryPolicy;
         this.clock = clock;
         this.batchSize = batchSize;
@@ -42,7 +51,16 @@ public class TransferProcessor {
     /** @return how many transfers were claimed in this round */
     public int processDue() {
         List<ClaimedTransfer> claimed = transfers.claimDue(batchSize, clock.instant(), lease);
-        claimed.forEach(this::process);
+        for (ClaimedTransfer claim : claimed) {
+            try {
+                process(claim);
+            } catch (RuntimeException e) {
+                // e.g. the database refused to record the outcome. This transfer keeps its lease and is claimed
+                // again when it expires; the others in the batch must not be starved by it.
+                log.error("Could not finish transfer {}; it will be retried after its lease expires",
+                        claim.transfer().id(), e);
+            }
+        }
         return claimed.size();
     }
 
@@ -66,11 +84,29 @@ public class TransferProcessor {
                 return;
             }
             Instant now = clock.instant();
-            boolean recorded = switch (outcome) {
-                case LedgerOutcome.Executed e -> transfers.recordCompleted(transfer.id(), claim.token(),
-                        e.ledgerTransactionId(), now);
-                case LedgerOutcome.Rejected r -> transfers.recordFailed(transfer.id(), claim.token(), r.code(), now);
-            };
+            // The outcome and its event are ONE transaction: a transfer can never become COMPLETED/FAILED
+            // without announcing it, nor announce an outcome that was not recorded. Only the current lease
+            // holder gets a true from the compare-and-set, so only it emits the event (no duplicates here).
+            boolean recorded = transactions.inTransaction(() -> switch (outcome) {
+                case LedgerOutcome.Executed e -> {
+                    boolean ok = transfers.recordCompleted(transfer.id(), claim.token(), e.ledgerTransactionId(), now);
+                    if (ok) {
+                        events.publish(new TransferCompleted(UUID.randomUUID(), now, claim.correlationId(),
+                                transfer.id(), transfer.fromAccountId(), transfer.toAccountId(), transfer.amount(),
+                                e.ledgerTransactionId()));
+                    }
+                    yield ok;
+                }
+                case LedgerOutcome.Rejected r -> {
+                    boolean ok = transfers.recordFailed(transfer.id(), claim.token(), r.code(), now);
+                    if (ok) {
+                        events.publish(new TransferFailed(UUID.randomUUID(), now, claim.correlationId(),
+                                transfer.id(), transfer.fromAccountId(), transfer.toAccountId(), transfer.amount(),
+                                r.code()));
+                    }
+                    yield ok;
+                }
+            });
             if (recorded) {
                 log.info("Transfer {} finished: {}", transfer.id(), outcome);
             } else {

@@ -42,6 +42,7 @@ abstract class AbstractIntegrationTest {
     @BeforeEach
     void cleanSlate() {
         jdbc.execute("truncate table transfer");
+        jdbc.execute("truncate table outbox_event");
         LedgerStub.reset();
     }
 }
