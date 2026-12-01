@@ -4,7 +4,7 @@ name: nextbank
 
 services:
   postgres:
-    image: postgres:17.6
+    image: postgres:19.0
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run 'make env' first}
