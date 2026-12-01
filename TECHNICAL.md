@@ -6,7 +6,7 @@ An educational, production-inspired **distributed banking platform** (simulated 
 It is a laboratory for Java 21 concurrency, event-driven design, financial correctness and AWS integration —
 not a CRUD demo, and not a real bank.
 
-> **Status: backend and web app implemented; benchmarks and observability pending.** What is built is listed under *Implemented*; everything else is *Planned*.
+> **Status: backend, web app and the locking benchmark implemented; virtual-thread benchmarks and observability pending.** What is built is listed under *Implemented*; everything else is *Planned*.
 > No claim below is made for planned items.
 
 ## Architecture
@@ -133,6 +133,11 @@ retry cannot pay twice. The UI is **not** a security boundary: the services auth
 - ArchUnit rules enforce the hexagonal boundaries; the application layers of transfer and notification are free of
   framework code.
 
+## Benchmarks
+- **Implemented:** A-08 locking strategies (`benchmarks/locking/`, `make bench-locking`). Measured results, hardware and
+  limits are in `benchmarks/locking/RESULTS.md`; the strategy used in production (ordered pessimistic locks) was kept.
+- **Planned:** CompletableFuture and virtual-thread benchmarks.
+
 ## Planned (not built yet)
 Statements (PDF/S3), scheduled transfers, Kafka comparison, virtual-thread/CompletableFuture
 benchmarks, OpenTelemetry/Prometheus/Grafana, Terraform and any real AWS deployment.
@@ -227,7 +232,7 @@ the suite fails.
 - A transfer can remain `PENDING` for as long as the ledger is unreachable (by design, see above); there is no
   operator tooling to inspect or cancel it yet.
 - `FUNDING` is a single hot row (simulated money creation serialises on it); transfers between customers do not
-  touch it. It has not been benchmarked.
+  touch it. It was not part of the locking benchmark.
 - **Saga**: a risk-reviewed transfer waits (money held) while risk is down, until the hold expires (15 minutes by
   default) and it fails with `HOLD_EXPIRED`. If a release ever finds the money already settled the transfer is not
   failed: it is retried and logged as `RECONCILE`, and there is no operator tooling for that case yet. Risk decisions
