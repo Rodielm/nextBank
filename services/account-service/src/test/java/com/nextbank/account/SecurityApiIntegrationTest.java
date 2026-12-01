@@ -321,6 +321,10 @@ class SecurityApiIntegrationTest extends AbstractApiTest {
         assertThat(lines).anyMatch(l -> l.contains("outcome=ALLOWED") && l.contains("action=account.open") && l.contains(alice.toString()));
         assertThat(lines).anyMatch(l -> l.contains("outcome=DENIED") && l.contains("action=account.access") && l.contains(bob.toString()));
         assertThat(lines).anyMatch(l -> l.contains("outcome=ALLOWED") && l.contains("action=account.fund"));
+        // the role rule on the URL denied alice's funding BEFORE any use case ran, and that is audited too
+        assertThat(lines).anyMatch(l -> l.contains("outcome=DENIED") && l.contains("action=http.authorize") && l.contains(alice.toString()) && l.contains("/fundings"));
+        as(null).get("/api/v1/accounts/{id}", alices).then().statusCode(401);
+        assertThat(auditLines()).anyMatch(l -> l.contains("action=http.authenticate") && l.contains("path=/api/v1/accounts/"));
         assertThat(lines).noneMatch(l -> l.contains("eyJ") || l.toLowerCase().contains("bearer"));
     }
 }
