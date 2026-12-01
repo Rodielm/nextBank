@@ -1,0 +1,21 @@
+package com.nextbank.notification.application;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** The events this service understands, already parsed and validated by the inbound adapter. */
+public sealed interface ReceivedEvent {
+
+    UUID eventId();
+
+    record AccountOpened(UUID eventId, Instant occurredAt, UUID accountId, UUID customerId) implements ReceivedEvent {}
+
+    record TransferCompleted(UUID eventId, Instant occurredAt, UUID transferId, UUID fromAccountId, UUID toAccountId,
+            String amount, String currency) implements ReceivedEvent {}
+
+    record TransferFailed(UUID eventId, Instant occurredAt, UUID transferId, UUID fromAccountId, UUID toAccountId,
+            String amount, String currency, String failureCode) implements ReceivedEvent {}
+
+    /** A well-formed event of a type this service does not care about: acknowledged and dropped. */
+    record Ignored(UUID eventId, String eventType) implements ReceivedEvent {}
+}
