@@ -17,14 +17,16 @@ public final class Account {
     private final Instant openedAt;
     private AccountStatus status;
     private Money balance;
+    private Money reserved;
 
     private Account(AccountId id, CustomerId customerId, AccountKind kind, Currency currency,
-            AccountStatus status, Money balance, Instant openedAt) {
+            AccountStatus status, Money balance, Money reserved, Instant openedAt) {
         this.id = Objects.requireNonNull(id, "id");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.currency = Objects.requireNonNull(currency, "currency");
         this.status = Objects.requireNonNull(status, "status");
         this.balance = Objects.requireNonNull(balance, "balance");
+        this.reserved = Objects.requireNonNull(reserved, "reserved");
         this.openedAt = Objects.requireNonNull(openedAt, "openedAt");
         this.customerId = customerId;
         if ((kind == AccountKind.CUSTOMER) != (customerId != null)) {
@@ -33,22 +35,28 @@ public final class Account {
         if (!balance.currency().equals(currency)) {
             throw new CurrencyMismatchException(balance.currency(), currency);
         }
+        if (!reserved.currency().equals(currency)) {
+            throw new CurrencyMismatchException(reserved.currency(), currency);
+        }
+        if (reserved.isNegative() || (kind == AccountKind.CUSTOMER && reserved.amount().compareTo(balance.amount()) > 0)) {
+            throw new InvalidAccountStateException("Reserved funds must be between zero and the balance");
+        }
     }
 
     public static Account open(AccountId id, CustomerId customerId, Currency currency, Instant now) {
         Objects.requireNonNull(customerId, "customerId");
         return new Account(id, customerId, AccountKind.CUSTOMER, currency, AccountStatus.OPEN,
-                Money.zero(currency), now);
+                Money.zero(currency), Money.zero(currency), now);
     }
 
     public static Account funding(AccountId id, Currency currency, Instant now) {
-        return new Account(id, null, AccountKind.FUNDING, currency, AccountStatus.OPEN, Money.zero(currency), now);
+        return new Account(id, null, AccountKind.FUNDING, currency, AccountStatus.OPEN, Money.zero(currency), Money.zero(currency), now);
     }
 
     /** Rebuilds an aggregate from persisted state, without re-running business transitions. */
     public static Account restore(AccountId id, CustomerId customerId, AccountKind kind, Currency currency,
-            AccountStatus status, Money balance, Instant openedAt) {
-        return new Account(id, customerId, kind, currency, status, balance, openedAt);
+            AccountStatus status, Money balance, Money reserved, Instant openedAt) {
+        return new Account(id, customerId, kind, currency, status, balance, reserved, openedAt);
     }
 
     public void freeze() {
@@ -91,10 +99,44 @@ public final class Account {
             throw new InvalidAccountStateException("Account " + id + " is " + status + ", movements are not allowed");
         }
         Money next = balance.plus(delta);
-        if (kind == AccountKind.CUSTOMER && next.isNegative()) {
-            throw new InsufficientFundsException(id, balance, delta);
+        // A debit may not eat into money that is on hold: only the AVAILABLE balance can be spent.
+        if (kind == AccountKind.CUSTOMER && next.amount().compareTo(reserved.amount()) < 0) {
+            throw new InsufficientFundsException(id, available(), delta);
         }
         balance = next;
+    }
+
+    /** Sets money aside for a pending transfer. Needs an OPEN account and enough AVAILABLE funds. */
+    public void reserve(Money amount) {
+        requireCustomer("reserve funds on");
+        requirePositive(amount);
+        if (status != AccountStatus.OPEN) {
+            throw new InvalidAccountStateException("Account " + id + " is " + status + ", funds cannot be reserved");
+        }
+        if (amount.amount().compareTo(available().amount()) > 0) {
+            throw new InsufficientFundsException(id, available(), amount);
+        }
+        reserved = reserved.plus(amount);
+    }
+
+    /** Gives back money that was set aside. Allowed in any status: a hold must always be releasable. */
+    public void release(Money amount) {
+        requireCustomer("release funds on");
+        requirePositive(amount);
+        if (amount.amount().compareTo(reserved.amount()) > 0) {
+            throw new InvalidAccountStateException("Cannot release " + amount + ": only " + reserved + " is reserved");
+        }
+        reserved = reserved.minus(amount);
+    }
+
+    private void requirePositive(Money amount) {
+        Objects.requireNonNull(amount, "amount");
+        if (!amount.currency().equals(currency)) {
+            throw new CurrencyMismatchException(currency, amount.currency());
+        }
+        if (!amount.isPositive()) {
+            throw new NonPositiveAmountException(amount);
+        }
     }
 
     private void requireCustomer(String action) {
@@ -109,5 +151,8 @@ public final class Account {
     public Currency currency() { return currency; }
     public AccountStatus status() { return status; }
     public Money balance() { return balance; }
+    public Money reserved() { return reserved; }
+    /** What can still be spent: balance minus the funds on hold. */
+    public Money available() { return balance.minus(reserved); }
     public Instant openedAt() { return openedAt; }
 }

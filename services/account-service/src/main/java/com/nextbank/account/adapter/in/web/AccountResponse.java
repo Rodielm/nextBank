@@ -5,4 +5,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record AccountResponse(UUID id, UUID customerId, String currency, AccountStatus status, MoneyDto balance,
-        Instant openedAt) {}
+        Instant openedAt, MoneyDto reserved, MoneyDto available) {}

@@ -1,6 +1,9 @@
 package com.nextbank.account.adapter.in.web;
 
 import com.nextbank.account.application.AccountNotFoundException;
+import com.nextbank.account.application.HoldExpiredException;
+import com.nextbank.account.application.HoldNotActiveException;
+import com.nextbank.account.application.HoldNotFoundException;
 import com.nextbank.account.application.InvalidPageRequestException;
 import com.nextbank.account.application.ReferenceConflictException;
 import com.nextbank.account.application.UnsupportedCurrencyException;
@@ -52,6 +55,21 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail notFound(AccountNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "account-not-found", "Account not found", e.getMessage());
+    }
+
+    @ExceptionHandler(HoldNotFoundException.class)
+    ProblemDetail holdNotFound(HoldNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "hold-not-found", "Fund hold not found", e.getMessage());
+    }
+
+    @ExceptionHandler(HoldNotActiveException.class)
+    ProblemDetail holdNotActive(HoldNotActiveException e) {
+        return problem(HttpStatus.CONFLICT, "hold-not-active", "Fund hold already resolved", e.getMessage());
+    }
+
+    @ExceptionHandler(HoldExpiredException.class)
+    ProblemDetail holdExpired(HoldExpiredException e) {
+        return problem(HttpStatus.CONFLICT, "hold-expired", "Fund hold expired", e.getMessage());
     }
 
     @ExceptionHandler(ForbiddenException.class)

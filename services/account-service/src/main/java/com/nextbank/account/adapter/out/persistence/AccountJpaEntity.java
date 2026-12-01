@@ -26,6 +26,8 @@ class AccountJpaEntity {
     String status;
     @Column(nullable = false, precision = 19, scale = 2)
     BigDecimal balance;
+    @Column(nullable = false, precision = 19, scale = 2)
+    BigDecimal reserved;
     @Version
     Long version;
     @Column(name = "opened_at", nullable = false)

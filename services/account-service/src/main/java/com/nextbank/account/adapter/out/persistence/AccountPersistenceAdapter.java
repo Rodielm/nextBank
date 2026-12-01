@@ -30,6 +30,7 @@ class AccountPersistenceAdapter implements AccountRepository {
         entity.currency = account.currency().getCurrencyCode();
         entity.status = account.status().name();
         entity.balance = account.balance().amount();
+        entity.reserved = account.reserved().amount();
         entity.openedAt = account.openedAt();
         jpa.save(entity);
     }
@@ -59,6 +60,6 @@ class AccountPersistenceAdapter implements AccountRepository {
         Currency currency = Currency.getInstance(e.currency);
         return Account.restore(new AccountId(e.id), e.customerId == null ? null : new CustomerId(e.customerId),
                 AccountKind.valueOf(e.kind), currency, AccountStatus.valueOf(e.status),
-                new Money(e.balance, currency), e.openedAt);
+                new Money(e.balance, currency), new Money(e.reserved, currency), e.openedAt);
     }
 }
