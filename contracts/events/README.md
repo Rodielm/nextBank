@@ -23,6 +23,13 @@ these documents, never on the producer's code.
   (a new folder, e.g. `v2/`) and keep emitting the old one until every consumer has migrated.
 - Money is a decimal **string** plus a currency, never a number.
 
+## Who an event is about
+
+`TransferCompleted` and `TransferFailed` carry `data.initiatedBy`: the user (identity-provider subject) who requested
+the transfer. It is the recipient of a failure notice, which is NOT necessarily the owner of the source account (a
+user may try to move money out of an account that is not theirs). It is optional for consumers: events published
+before it existed lack it, and a consumer must fall back gracefully.
+
 ## Enumerated values
 
 `TransferFailed.data.failureCode` is currently one of `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`,

@@ -45,14 +45,14 @@ class EventParser {
                 JsonNode data = known(root);
                 JsonNode amount = object(data, "amount");
                 yield new ReceivedEvent.TransferCompleted(eventId, instant(root), uuid(data, "transferId"),
-                        uuid(data, "fromAccountId"), uuid(data, "toAccountId"), text(amount, "amount"),
+                        optionalUuid(data, "initiatedBy"), uuid(data, "fromAccountId"), uuid(data, "toAccountId"), text(amount, "amount"),
                         text(amount, "currency"));
             }
             case "TransferFailed" -> {
                 JsonNode data = known(root);
                 JsonNode amount = object(data, "amount");
                 yield new ReceivedEvent.TransferFailed(eventId, instant(root), uuid(data, "transferId"),
-                        uuid(data, "fromAccountId"), uuid(data, "toAccountId"), text(amount, "amount"),
+                        optionalUuid(data, "initiatedBy"), uuid(data, "fromAccountId"), uuid(data, "toAccountId"), text(amount, "amount"),
                         text(amount, "currency"), text(data, "failureCode"));
             }
             default -> new ReceivedEvent.Ignored(eventId, type);
@@ -82,6 +82,11 @@ class EventParser {
             throw new MalformedEventException("missing text field '" + field + "'");
         }
         return node.asString();
+    }
+
+    /** Absent means "an older event": allowed. Present but not a UUID is still a poison message. */
+    private static UUID optionalUuid(JsonNode parent, String field) {
+        return parent.path(field).isMissingNode() || parent.path(field).isNull() ? null : uuid(parent, field);
     }
 
     private static UUID uuid(JsonNode parent, String field) {

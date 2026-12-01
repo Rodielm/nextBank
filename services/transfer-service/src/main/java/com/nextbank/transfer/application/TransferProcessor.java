@@ -92,8 +92,8 @@ public class TransferProcessor {
                     boolean ok = transfers.recordCompleted(transfer.id(), claim.token(), e.ledgerTransactionId(), now);
                     if (ok) {
                         events.publish(new TransferCompleted(UUID.randomUUID(), now, claim.correlationId(),
-                                transfer.id(), transfer.fromAccountId(), transfer.toAccountId(), transfer.amount(),
-                                e.ledgerTransactionId()));
+                                transfer.id(), transfer.initiatedBy(), transfer.fromAccountId(), transfer.toAccountId(),
+                                transfer.amount(), e.ledgerTransactionId()));
                     }
                     yield ok;
                 }
@@ -101,8 +101,8 @@ public class TransferProcessor {
                     boolean ok = transfers.recordFailed(transfer.id(), claim.token(), r.code(), now);
                     if (ok) {
                         events.publish(new TransferFailed(UUID.randomUUID(), now, claim.correlationId(),
-                                transfer.id(), transfer.fromAccountId(), transfer.toAccountId(), transfer.amount(),
-                                r.code()));
+                                transfer.id(), transfer.initiatedBy(), transfer.fromAccountId(), transfer.toAccountId(),
+                                transfer.amount(), r.code()));
                     }
                     yield ok;
                 }

@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record TransferFailed(UUID eventId, Instant occurredAt, String correlationId, UUID transferId,
-        UUID fromAccountId, UUID toAccountId, Money amount, FailureCode failureCode) implements TransferEvent {
+        UUID initiatedBy, UUID fromAccountId, UUID toAccountId, Money amount, FailureCode failureCode) implements TransferEvent {
 
     @Override
     public UUID aggregateId() {

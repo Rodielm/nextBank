@@ -55,13 +55,18 @@ public class EventProcessor {
             switch (event) {
                 case ReceivedEvent.AccountOpened e -> owners.upsert(e.accountId(), e.customerId(), now);
                 case ReceivedEvent.TransferCompleted e -> {
-                    UUID payer = ownerOf(e.fromAccountId());
+                    // the initiator is who asked (and, the ledger having checked, owns the source); older events lack it
+                    UUID payer = e.initiatedBy() != null ? e.initiatedBy() : ownerOf(e.fromAccountId());
                     UUID payee = ownerOf(e.toAccountId());
                     notifications.insertIfAbsent(factory.sent(e, payer), now);
                     notifications.insertIfAbsent(factory.received(e, payee), now);
                 }
-                case ReceivedEvent.TransferFailed e ->
-                    notifications.insertIfAbsent(factory.failed(e, ownerOf(e.fromAccountId())), now);
+                case ReceivedEvent.TransferFailed e -> {
+                    // the failure is told to whoever TRIED it, which is not necessarily the owner of the source
+                    // account: someone refused for not owning it must not alert the real owner with a confusing notice
+                    UUID recipient = e.initiatedBy() != null ? e.initiatedBy() : ownerOf(e.fromAccountId());
+                    notifications.insertIfAbsent(factory.failed(e, recipient), now);
+                }
                 case ReceivedEvent.Ignored e -> throw new IllegalStateException("handled above");
             }
             return ProcessingResult.PROCESSED;

@@ -53,6 +53,7 @@ class EventSerializer {
         switch (event) {
             case TransferCompleted e -> {
                 data.put("transferId", e.transferId());
+                data.put("initiatedBy", e.initiatedBy());
                 data.put("fromAccountId", e.fromAccountId());
                 data.put("toAccountId", e.toAccountId());
                 data.put("amount", money(e.amount()));
@@ -60,6 +61,7 @@ class EventSerializer {
             }
             case TransferFailed e -> {
                 data.put("transferId", e.transferId());
+                data.put("initiatedBy", e.initiatedBy());
                 data.put("fromAccountId", e.fromAccountId());
                 data.put("toAccountId", e.toAccountId());
                 data.put("amount", money(e.amount()));

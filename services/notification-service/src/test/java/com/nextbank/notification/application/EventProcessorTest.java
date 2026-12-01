@@ -44,8 +44,8 @@ class EventProcessorTest {
     final UUID payer = UUID.randomUUID(), payee = UUID.randomUUID();
 
     private ReceivedEvent.TransferCompleted completed() {
-        return new ReceivedEvent.TransferCompleted(UUID.randomUUID(), NOW, UUID.randomUUID(), payerAccount, payeeAccount,
-                "30.00", "EUR");
+        return new ReceivedEvent.TransferCompleted(UUID.randomUUID(), NOW, UUID.randomUUID(), null, payerAccount,
+                payeeAccount, "30.00", "EUR");
     }
 
     @Test
@@ -77,7 +77,7 @@ class EventProcessorTest {
 
     @Test
     void aFailedTransferNotifiesOnlyThePayerWithTheReason() {
-        var e = new ReceivedEvent.TransferFailed(UUID.randomUUID(), NOW, UUID.randomUUID(), payerAccount, payeeAccount,
+        var e = new ReceivedEvent.TransferFailed(UUID.randomUUID(), NOW, UUID.randomUUID(), null, payerAccount, payeeAccount,
                 "500.00", "EUR", "INSUFFICIENT_FUNDS");
         when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(true);
         when(owners.findCustomer(payerAccount)).thenReturn(Optional.of(payer));
@@ -89,6 +89,39 @@ class EventProcessorTest {
         assertThat(n.getValue().kind()).isEqualTo(NotificationKind.TRANSFER_FAILED);
         assertThat(n.getValue().customerId()).isEqualTo(payer);
         assertThat(n.getValue().body()).contains("not have enough available funds").contains("No money was moved");
+    }
+
+    @Test
+    void aFailureIsToldToWhoeverTriedItNotToTheOwnerOfTheSourceAccount() {
+        UUID intruder = UUID.randomUUID();
+        var e = new ReceivedEvent.TransferFailed(UUID.randomUUID(), NOW, UUID.randomUUID(), intruder, payerAccount,
+                payeeAccount, "10.00", "EUR", "NOT_AUTHORIZED");
+        when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(true);
+        when(owners.findCustomer(payerAccount)).thenReturn(Optional.of(payer)); // the real owner, who must NOT be told
+
+        processor.process(e);
+
+        ArgumentCaptor<Notification> n = ArgumentCaptor.forClass(Notification.class);
+        verify(notifications).insertIfAbsent(n.capture(), any());
+        assertThat(n.getValue().customerId()).isEqualTo(intruder);
+        assertThat(n.getValue().body()).contains("not allowed to transfer money out of that account");
+        verify(owners, never()).findCustomer(payerAccount); // not even looked up: no dependency on the projection
+    }
+
+    @Test
+    void aCompletedTransferUsesTheInitiatorAsPayerWhenKnown() {
+        UUID initiator = UUID.randomUUID();
+        var e = new ReceivedEvent.TransferCompleted(UUID.randomUUID(), NOW, UUID.randomUUID(), initiator, payerAccount,
+                payeeAccount, "5.00", "EUR");
+        when(inbox.recordIfNew(e.eventId(), NOW)).thenReturn(true);
+        when(owners.findCustomer(payeeAccount)).thenReturn(Optional.of(payee));
+
+        processor.process(e);
+
+        ArgumentCaptor<Notification> n = ArgumentCaptor.forClass(Notification.class);
+        verify(notifications, org.mockito.Mockito.times(2)).insertIfAbsent(n.capture(), any());
+        assertThat(n.getAllValues()).extracting(Notification::customerId).containsExactlyInAnyOrder(initiator, payee);
+        verify(owners, never()).findCustomer(payerAccount);
     }
 
     @Test

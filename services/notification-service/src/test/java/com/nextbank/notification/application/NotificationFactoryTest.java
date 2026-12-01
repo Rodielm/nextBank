@@ -12,7 +12,7 @@ class NotificationFactoryTest {
     final NotificationFactory factory = new NotificationFactory();
     final UUID customer = UUID.randomUUID();
     final ReceivedEvent.TransferCompleted completed = new ReceivedEvent.TransferCompleted(UUID.randomUUID(),
-            Instant.now(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "30.00", "EUR");
+            Instant.now(), UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID(), "30.00", "EUR");
 
     @Test
     void addressesAreSyntheticAndNeverARealDomain() {
@@ -33,13 +33,13 @@ class NotificationFactoryTest {
 
     @Test
     void failureReasonsAreHumanReadableAndUnknownOnesStillProduceAMessage() {
-        var known = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+        var known = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(), null,
                 UUID.randomUUID(), UUID.randomUUID(), "5.00", "EUR", "ACCOUNT_NOT_ACTIVE");
         assertThat(factory.failed(known, customer).body()).contains("frozen or closed");
-        var notOwner = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+        var notOwner = new ReceivedEvent.TransferFailed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(), null,
                 UUID.randomUUID(), UUID.randomUUID(), "5.00", "EUR", "NOT_AUTHORIZED");
         assertThat(factory.failed(notOwner, customer).body()).contains("not allowed to transfer money out of that account");
-        var future = new ReceivedEvent.TransferFailed(known.eventId(), Instant.now(), known.transferId(),
+        var future = new ReceivedEvent.TransferFailed(known.eventId(), Instant.now(), known.transferId(), null,
                 known.fromAccountId(), known.toAccountId(), "5.00", "EUR", "SOMETHING_NEW");
         assertThat(factory.failed(future, customer).body()).contains("could not be completed");
     }

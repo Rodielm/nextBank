@@ -27,9 +27,9 @@ class EventContractTest {
     }
 
     private final TransferCompleted completed = new TransferCompleted(UUID.randomUUID(), Instant.parse("2026-11-30T12:00:05.654321Z"),
-            "trace-123", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), Money.eur("30"), UUID.randomUUID());
+            "trace-123", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), Money.eur("30"), UUID.randomUUID());
     private final TransferFailed failed = new TransferFailed(UUID.randomUUID(), Instant.parse("2026-11-30T12:00:06Z"),
-            "trace-123", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), Money.eur("500"),
+            "trace-123", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), Money.eur("500"),
             FailureCode.INSUFFICIENT_FUNDS);
 
     @Test
@@ -51,6 +51,7 @@ class EventContractTest {
         assertThat(n.path("source").asString()).isEqualTo("transfer-service");
         assertThat(n.path("eventVersion").asInt()).isEqualTo(1);
         assertThat(n.path("data").path("transferId").asString()).isEqualTo(completed.transferId().toString());
+        assertThat(n.path("data").path("initiatedBy").asString()).isEqualTo(completed.initiatedBy().toString());
         assertThat(n.path("data").path("amount").path("amount").isString()).isTrue();
         assertThat(n.path("data").path("amount").path("amount").asString()).isEqualTo("30.00");
         assertThat(n.path("data").path("ledgerTransactionId").asString()).isEqualTo(completed.ledgerTransactionId().toString());

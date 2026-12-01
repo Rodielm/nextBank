@@ -7,6 +7,7 @@
   "correlationId": "trace-123",
   "data": {
     "transferId": "a526dcc4-c4ab-4447-9b6c-8c70357095aa",
+    "initiatedBy": "d1aed223-a1e2-4b59-960d-283dd7072df6",
     "fromAccountId": "10e86129-1731-42ed-8438-a4370a3553b0",
     "toAccountId": "068bfef4-c2fa-4b5f-bab6-ca75a6cae3b9",
     "amount": { "amount": "30.00", "currency": "EUR" },

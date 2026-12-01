@@ -156,8 +156,8 @@ class PersistenceIntegrationTest {
     @Test
     void aFailedAttemptLeavesNoInboxRowSoTheRedeliveredEventIsProcessedFromScratch() {
         UUID payerAcc = UUID.randomUUID(), payeeAcc = UUID.randomUUID(), payer = UUID.randomUUID(), payee = UUID.randomUUID();
-        var transfer = new ReceivedEvent.TransferCompleted(UUID.randomUUID(), T0, UUID.randomUUID(), payerAcc, payeeAcc,
-                "10.00", "EUR");
+        var transfer = new ReceivedEvent.TransferCompleted(UUID.randomUUID(), T0, UUID.randomUUID(), null, payerAcc,
+                payeeAcc, "10.00", "EUR");
 
         // 1) the transfer event overtakes the AccountOpened events
         assertThatThrownBy(() -> processor.process(transfer)).isInstanceOf(RecipientUnknownException.class);

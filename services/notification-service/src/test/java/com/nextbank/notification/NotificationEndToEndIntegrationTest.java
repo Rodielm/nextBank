@@ -160,6 +160,20 @@ class NotificationEndToEndIntegrationTest {
     }
 
     @Test
+    void aTransferFailedByAnIntruderIsToldToTheIntruderNeverToTheAccountOwner() {
+        Pair p = knownPair();                       // payer = the real owner of payerAcc
+        UUID intruder = UUID.randomUUID();
+        String failed = envelope(UUID.randomUUID(), "TransferFailed", ("{\"transferId\":\"%s\",\"initiatedBy\":\"%s\","
+                + "\"fromAccountId\":\"%s\",\"toAccountId\":\"%s\",\"amount\":{\"amount\":\"9.00\",\"currency\":\"EUR\"},"
+                + "\"failureCode\":\"NOT_AUTHORIZED\"}").formatted(UUID.randomUUID(), intruder, p.payerAcc(), p.payeeAcc()));
+        send(failed);
+
+        awaitMails(intruder, 1);
+        assertThat(mailTo(intruder).getFirst().subject()).isEqualTo("Your transfer of 9.00 EUR failed");
+        assertThat(mailTo(p.payer())).as("the real owner is not alerted by someone else's refused attempt").isEmpty();
+    }
+
+    @Test
     void theSameEventDeliveredManyTimesSendsOneEmailPerRecipientOnly() throws Exception {
         Pair p = knownPair();
         UUID eventId = UUID.randomUUID();

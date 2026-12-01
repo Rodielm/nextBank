@@ -36,6 +36,7 @@ class EventParserTest {
     void understandsTheTransferCompletedContract() throws Exception {
         var e = (ReceivedEvent.TransferCompleted) parser.parse(golden("TransferCompleted"));
         assertThat(e.transferId()).isEqualTo(UUID.fromString("a526dcc4-c4ab-4447-9b6c-8c70357095aa"));
+        assertThat(e.initiatedBy()).isEqualTo(UUID.fromString("d1aed223-a1e2-4b59-960d-283dd7072df6"));
         assertThat(e.fromAccountId()).isEqualTo(UUID.fromString("10e86129-1731-42ed-8438-a4370a3553b0"));
         assertThat(e.toAccountId()).isEqualTo(UUID.fromString("068bfef4-c2fa-4b5f-bab6-ca75a6cae3b9"));
         assertThat(e.amount()).isEqualTo("30.00");
@@ -47,6 +48,20 @@ class EventParserTest {
         var e = (ReceivedEvent.TransferFailed) parser.parse(golden("TransferFailed"));
         assertThat(e.failureCode()).isEqualTo("INSUFFICIENT_FUNDS");
         assertThat(e.amount()).isEqualTo("500.00");
+    }
+
+    @Test
+    void eventsPublishedBeforeInitiatedByExistedStillParse() throws Exception {
+        String legacy = golden("TransferFailed").replaceAll("\"initiatedBy\": \"[^\"]*\",\\s*", "");
+        assertThat(legacy).doesNotContain("initiatedBy");
+        var e = (ReceivedEvent.TransferFailed) parser.parse(legacy);
+        assertThat(e.initiatedBy()).isNull();
+    }
+
+    @Test
+    void anInitiatedByThatIsPresentButNotAUuidIsAPoisonMessage() throws Exception {
+        String broken = golden("TransferFailed").replace("d1aed223-a1e2-4b59-960d-283dd7072df6", "not-a-uuid");
+        assertThatThrownBy(() -> parser.parse(broken)).isInstanceOf(MalformedEventException.class);
     }
 
     @Test
