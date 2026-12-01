@@ -1,4 +1,4 @@
-.PHONY: env up down reset ps aws-init build test demo
+.PHONY: env up down reset ps aws-init build test demo demo-security
 
 ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
@@ -35,3 +35,6 @@ test: ## Run every service's test suite (needs Docker for Testcontainers)
 
 demo: ## Run the event-driven failure-recovery demo against the real services (needs `make up` and `make build`)
 	./scripts/demo-events.sh
+
+demo-security: ## Try to break the security of the real services and Keycloak (needs `make up` and `make build`)
+	./scripts/demo-security.sh
