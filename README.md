@@ -16,11 +16,13 @@ flowchart LR
     subgraph services
         T[Transfer Service :8081]
         A[Account Service :8080<br/>authoritative ledger]
+        C[Customer Service :8083]
         N[Notification Service :8082]
     end
     subgraph aws["AWS (emulated locally by Floci)"]
         SNS1[[SNS account-events]]
         SNS2[[SNS transfer-events]]
+        SNS3[[SNS customer-events]]
         Q[[SQS notification-events]]
         DLQ[[DLQ]]
     end
@@ -33,6 +35,9 @@ flowchart LR
     T -->|outbox relay| SNS2
     SNS1 --> Q
     SNS2 --> Q
+    SNS3 --> Q
+    C -->|outbox relay| SNS3
+    client -->|"profile (bearer token)"| C
     Q -->|redrive after 5 failures| DLQ
     Q --> N
     N -->|SMTP| M([Mailpit])
@@ -60,11 +65,20 @@ deployed independently. Services never read each other's tables; they talk throu
   idempotent, so a retry cannot move money twice, even after a crash between the ledger commit and the bookkeeping.
 - Publishes `TransferCompleted` / `TransferFailed`; the outcome and its event are written atomically.
 
+**Customer Service** — who the customers are.
+- A customer registers or updates their own profile with `PUT /api/v1/customers/me` (idempotent; the id is the
+  token subject, never a request parameter, so there is no id to tamper with). Operators list, read, block and
+  unblock profiles under `/api/v1/admin/customers`.
+- One profile per email address, enforced by a unique index; concurrent registrations of the same address let
+  exactly one win and answer the rest with a deliberately generic 409.
+- Publishes `CustomerRegistered` / `CustomerEmailChanged` through a transactional outbox.
+
 **Notification Service** — event consumer.
 - Consumes the events from SQS, **idempotent** (inbox keyed by `eventId`), tolerant of out-of-order delivery
   (retry with exponential backoff and jitter, then dead-letter queue).
 - Queues emails durably and sends them over SMTP (Mailpit locally); delivery state is tracked per notification.
-- Recipient addresses are **synthetic** until a Customer Service exists.
+- Recipient addresses come from a local projection of the customer events (the newest address wins even when events
+  arrive out of order). A customer whose profile it has not heard of gets a synthetic, undeliverable fallback.
 
 **Security** (OAuth 2.0 resource servers behind Keycloak)
 - Every request needs a bearer JWT whose **signature, issuer, expiry and audience** are validated. Anything not
@@ -88,7 +102,7 @@ deployed independently. Services never read each other's tables; they talk throu
   framework code.
 
 ## Planned (not built yet)
-Customer Service (registration; customer id is currently the identity provider's subject), fund reservations and a risk/settlement saga,
+Fund reservations and a risk/settlement saga,
 statements (PDF/S3), scheduled transfers, Angular dashboard, Kafka comparison, virtual-thread/CompletableFuture
 benchmarks, OpenTelemetry/Prometheus/Grafana, Terraform and any real AWS deployment.
 
@@ -103,7 +117,7 @@ Prerequisites: Docker with Compose, Java 21, `make`, `openssl`, and for the demo
 
 ```bash
 make up       # PostgreSQL (one DB + role per service), Mailpit, Floci, Keycloak; generates secrets; creates SNS/SQS
-make build    # build the three service jars
+make build    # build the service jars
 make test     # run every test suite (Testcontainers needs Docker)
 make demo     # event-driven failure scenarios on the real services (prints PASS/FAIL)
 make demo-security   # try to break the security: forged tokens, privilege escalation, BOLA, theft, PKCE
@@ -114,6 +128,7 @@ make down     # stop (keeps data)   |   make reset   # stop and DELETE local dat
 |---|---|---|
 | Account | 8080 | http://127.0.0.1:8080/swagger-ui.html |
 | Transfer | 8081 | http://127.0.0.1:8081/swagger-ui.html |
+| Customer | 8083 | http://127.0.0.1:8083/swagger-ui.html |
 | Notification | 8082 | (events only) |
 | Mailpit UI | 8025 | http://127.0.0.1:8025 |
 | Keycloak | 8180 | http://127.0.0.1:8180 (admin password in `.env`) |
