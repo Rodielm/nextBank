@@ -34,7 +34,9 @@
         { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
           "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } },
         { "name": "audience-transfer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } }
+          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } },
+        { "name": "audience-customer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "customer-service", "access.token.claim": "true", "id.token.claim": "false" } }
       ]
     },
     {
@@ -50,7 +52,9 @@
         { "name": "audience-account-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
           "config": { "included.custom.audience": "account-service", "access.token.claim": "true", "id.token.claim": "false" } },
         { "name": "audience-transfer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } }
+          "config": { "included.custom.audience": "transfer-service", "access.token.claim": "true", "id.token.claim": "false" } },
+        { "name": "audience-customer-service", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "customer-service", "access.token.claim": "true", "id.token.claim": "false" } }
       ]
     },
     {

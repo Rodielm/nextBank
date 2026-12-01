@@ -25,7 +25,7 @@ reset: ## Stop and DELETE all local data volumes
 ps:
 	docker compose ps
 
-SERVICES := account-service transfer-service notification-service
+SERVICES := account-service transfer-service notification-service customer-service
 
 build: ## Build every service jar (tests skipped)
 	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && ./mvnw -q -B -DskipTests package) || exit 1; done

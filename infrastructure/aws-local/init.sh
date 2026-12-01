@@ -3,7 +3,8 @@
 #
 #   account-events  ──┐
 #                     ├─(SNS fan-out, raw delivery)─> notification-events ──(after N failed receives)──> ...-dlq
-#   transfer-events ──┘
+#   transfer-events ──┤
+#   customer-events ──┘
 #
 # The same names and attributes are what the Terraform modules will create on real AWS (Phase 9).
 set -euo pipefail
@@ -25,6 +26,7 @@ echo "Emulator: $ENDPOINT"
 # --- topics (one per producing bounded context) ---
 ACCOUNT_TOPIC=$(aws_ sns create-topic --name "$PREFIX-account-events" --query TopicArn --output text)
 TRANSFER_TOPIC=$(aws_ sns create-topic --name "$PREFIX-transfer-events" --query TopicArn --output text)
+CUSTOMER_TOPIC=$(aws_ sns create-topic --name "$PREFIX-customer-events" --query TopicArn --output text)
 
 # --- dead-letter queue first (the main queue's redrive policy needs its ARN) ---
 DLQ_URL=$(queue_url "$PREFIX-notification-events-dlq" '{"MessageRetentionPeriod":"1209600"}')   # 14 days to investigate
@@ -39,7 +41,7 @@ Q_ARN=$(queue_arn "$Q_URL")
 aws_ sqs set-queue-attributes --queue-url "$Q_URL" --attributes "$ATTRS"
 
 # --- let the topics deliver into the queue (required on real AWS; the emulator ignores it) ---
-POLICY=$(python3 - "$Q_ARN" "$ACCOUNT_TOPIC" "$TRANSFER_TOPIC" <<'PY'
+POLICY=$(python3 - "$Q_ARN" "$ACCOUNT_TOPIC" "$TRANSFER_TOPIC" "$CUSTOMER_TOPIC" <<'PY'
 import json, sys
 q, *topics = sys.argv[1:]
 policy = {"Version": "2012-10-17", "Statement": [{
@@ -52,12 +54,13 @@ PY
 aws_ sqs set-queue-attributes --queue-url "$Q_URL" --attributes "$POLICY"
 
 # --- subscriptions: raw delivery so the SQS body is exactly the event JSON, not an SNS envelope ---
-for topic in "$ACCOUNT_TOPIC" "$TRANSFER_TOPIC"; do
+for topic in "$ACCOUNT_TOPIC" "$TRANSFER_TOPIC" "$CUSTOMER_TOPIC"; do
   aws_ sns subscribe --topic-arn "$topic" --protocol sqs --notification-endpoint "$Q_ARN" \
       --attributes RawMessageDelivery=true --query SubscriptionArn --output text >/dev/null
 done
 
 echo "topics : $ACCOUNT_TOPIC"
 echo "         $TRANSFER_TOPIC"
+echo "         $CUSTOMER_TOPIC"
 echo "queue  : $Q_URL  (visibility ${VISIBILITY_SECONDS}s, DLQ after ${MAX_RECEIVES} receives)"
 echo "dlq    : $DLQ_URL"
