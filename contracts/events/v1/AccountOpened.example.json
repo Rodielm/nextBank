@@ -1,0 +1,13 @@
+{
+  "eventId": "3f0c9a52-6d1e-4b7e-9a3b-0c1d2e3f4a5b",
+  "eventType": "AccountOpened",
+  "eventVersion": 1,
+  "source": "account-service",
+  "occurredAt": "2026-11-30T12:00:00.123456Z",
+  "correlationId": "trace-123",
+  "data": {
+    "accountId": "4fc81056-2a43-4652-9593-b7f7354badc4",
+    "customerId": "6f1c2f0e-0a56-4a1e-9d58-3b1a1a1a1a1a",
+    "currency": "EUR"
+  }
+}

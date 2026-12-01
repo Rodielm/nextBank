@@ -1,0 +1,15 @@
+{
+  "eventId": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "eventType": "TransferCompleted",
+  "eventVersion": 1,
+  "source": "transfer-service",
+  "occurredAt": "2026-11-30T12:00:05.654321Z",
+  "correlationId": "trace-123",
+  "data": {
+    "transferId": "a526dcc4-c4ab-4447-9b6c-8c70357095aa",
+    "fromAccountId": "10e86129-1731-42ed-8438-a4370a3553b0",
+    "toAccountId": "068bfef4-c2fa-4b5f-bab6-ca75a6cae3b9",
+    "amount": { "amount": "30.00", "currency": "EUR" },
+    "ledgerTransactionId": "b0a2e3ed-3141-462f-b6b8-609c75a0bf63"
+  }
+}

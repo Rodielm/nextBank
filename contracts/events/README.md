@@ -1,0 +1,29 @@
+# Event contracts
+
+Domain events published by nextBank services. Each service owns the events it emits; consumers depend on
+these documents, never on the producer's code.
+
+## Envelope (all events)
+
+| Field | Type | Notes |
+|---|---|---|
+| `eventId` | UUID | Unique per event. **The idempotency key for consumers.** |
+| `eventType` | string | e.g. `TransferCompleted`. Also sent as the SNS/SQS message attribute `eventType`. |
+| `eventVersion` | integer | Major version of the `data` shape. |
+| `source` | string | Producing service. |
+| `occurredAt` | ISO-8601 UTC | When the business fact happened (not when it was published). |
+| `correlationId` | string, optional | Trace id of the originating request. |
+| `data` | object | Event-specific payload, see the examples. |
+
+## Rules
+
+- Delivery is **at-least-once and unordered**: a consumer must tolerate duplicates and out-of-order arrival.
+- **Compatible changes** (no version bump): adding an optional field to `data`. Consumers must ignore unknown fields.
+- **Breaking changes** (renaming/removing a field, changing a type or meaning): publish a new `eventVersion`
+  (a new folder, e.g. `v2/`) and keep emitting the old one until every consumer has migrated.
+- Money is a decimal **string** plus a currency, never a number.
+
+## Files
+
+`v1/*.example.json` are golden examples. Producer tests assert that their serialised events have exactly the same
+structure; consumer tests parse the same files. Changing a shape breaks one side's build instead of production.
