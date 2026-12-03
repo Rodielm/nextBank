@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** Facts this context announces to the others. Immutable; serialised by the messaging adapter. */
-public sealed interface CustomerEvent permits CustomerRegistered, CustomerEmailChanged {
+public sealed interface CustomerEvent permits CustomerRegistered, CustomerEmailChanged, CustomerBlocked, CustomerUnblocked {
 
     UUID eventId();
 

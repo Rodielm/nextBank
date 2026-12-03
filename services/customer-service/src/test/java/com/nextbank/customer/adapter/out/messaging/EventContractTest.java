@@ -2,9 +2,11 @@ package com.nextbank.customer.adapter.out.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nextbank.customer.application.event.CustomerBlocked;
 import com.nextbank.customer.application.event.CustomerEmailChanged;
 import com.nextbank.customer.application.event.CustomerEvent;
 import com.nextbank.customer.application.event.CustomerRegistered;
+import com.nextbank.customer.application.event.CustomerUnblocked;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -39,6 +41,18 @@ class EventContractTest {
     void customerEmailChangedHasExactlyTheDocumentedStructure() throws Exception {
         var e = new CustomerEmailChanged(UUID.randomUUID(), at, "trace-123", UUID.randomUUID(), "Alice Example", "a@x.test");
         assertThat(JsonShape.of(emit(e))).isEqualTo(JsonShape.of(golden("CustomerEmailChanged")));
+    }
+
+    @Test
+    void blockAndUnblockHaveExactlyTheDocumentedStructure() throws Exception {
+        UUID id = UUID.randomUUID();
+        var blocked = emit(new CustomerBlocked(UUID.randomUUID(), at, "trace-123", id));
+        var unblocked = emit(new CustomerUnblocked(UUID.randomUUID(), at, "trace-123", id));
+        assertThat(JsonShape.of(blocked)).isEqualTo(JsonShape.of(golden("CustomerBlocked")));
+        assertThat(JsonShape.of(unblocked)).isEqualTo(JsonShape.of(golden("CustomerUnblocked")));
+        assertThat(blocked.path("eventType").asString()).isEqualTo("CustomerBlocked");
+        assertThat(unblocked.path("eventType").asString()).isEqualTo("CustomerUnblocked");
+        assertThat(blocked.path("data").path("customerId").asString()).isEqualTo(id.toString());
     }
 
     @Test

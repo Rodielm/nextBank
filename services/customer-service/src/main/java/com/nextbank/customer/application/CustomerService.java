@@ -1,7 +1,9 @@
 package com.nextbank.customer.application;
 
+import com.nextbank.customer.application.event.CustomerBlocked;
 import com.nextbank.customer.application.event.CustomerEmailChanged;
 import com.nextbank.customer.application.event.CustomerRegistered;
+import com.nextbank.customer.application.event.CustomerUnblocked;
 import com.nextbank.customer.application.port.CustomerRepository;
 import com.nextbank.customer.application.port.EventPublisher;
 import com.nextbank.customer.application.security.Audit;
@@ -107,6 +109,10 @@ public class CustomerService {
         boolean changed = blocked ? c.block(now) : c.unblock(now);
         if (changed) {
             customers.update(c);
+            // same transaction as the status change: the event exists if and only if the change committed
+            events.publish(blocked
+                    ? new CustomerBlocked(UUID.randomUUID(), now, MDC.get("correlationId"), c.id())
+                    : new CustomerUnblocked(UUID.randomUUID(), now, MDC.get("correlationId"), c.id()));
         }
         Audit.allowed(caller, blocked ? "customer.block" : "customer.unblock", id.toString());
         return CustomerView.of(c);

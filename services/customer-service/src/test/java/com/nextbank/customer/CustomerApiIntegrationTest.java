@@ -249,7 +249,11 @@ class CustomerApiIntegrationTest extends AbstractApiTest {
         as(aliceToken).get("/api/v1/customers/me").then().statusCode(200).body("status", equalTo("BLOCKED"));
         as(aliceToken).body(profile("Alice", "other@example.test")).put("/api/v1/customers/me")
                 .then().statusCode(409).body("type", equalTo("urn:nextbank:problem:customer-blocked"));
+        // one event per real change: the repeated block above announced nothing the second time
+        assertThat(events("CustomerBlocked")).isEqualTo(1);
         as(adminToken).post("/api/v1/admin/customers/{id}/unblock", alice).then().statusCode(200).body("status", equalTo("ACTIVE"));
+        as(adminToken).post("/api/v1/admin/customers/{id}/unblock", alice).then().statusCode(200);
+        assertThat(events("CustomerUnblocked")).isEqualTo(1);
         as(aliceToken).body(profile("Alice", "other@example.test")).put("/api/v1/customers/me").then().statusCode(200);
         as(adminToken).post("/api/v1/admin/customers/{id}/block", UUID.randomUUID()).then().statusCode(404);
     }

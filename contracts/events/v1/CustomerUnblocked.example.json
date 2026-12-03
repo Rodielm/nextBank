@@ -1,0 +1,11 @@
+{
+  "eventId": "8b4e2d63-7f58-4c1b-a04f-6e3d9c8b2f15",
+  "eventType": "CustomerUnblocked",
+  "eventVersion": 1,
+  "source": "customer-service",
+  "occurredAt": "2026-12-03T09:00:00.123456Z",
+  "correlationId": "trace-123",
+  "data": {
+    "customerId": "6f1c2f0e-0a56-4a1e-9d58-3b1a1a1a1a1a"
+  }
+}

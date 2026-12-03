@@ -37,12 +37,17 @@ not a delta), so a consumer that missed or reordered an earlier event still conv
 data is fictional; in a real system these events would carry personal data and need encryption in transit and at
 rest plus a retention policy (see the threat model).
 
+`CustomerBlocked` and `CustomerUnblocked` carry only the `customerId`; the event type is the state. A consumer keeps
+the state of the event with the **newest `occurredAt`** per customer and ignores older ones, so redelivery and
+reordering are harmless. account-service consumes them to refuse outgoing money and new accounts for a blocked
+customer (ADR-0015); the change takes effect after the event is delivered (seconds), not instantly.
+
 ## Enumerated values
 
 `TransferFailed.data.failureCode` is currently one of `INSUFFICIENT_FUNDS`, `ACCOUNT_NOT_FOUND`,
 `ACCOUNT_NOT_ACTIVE`, `REJECTED_BY_LEDGER`, `NOT_AUTHORIZED`, `LEDGER_PROTOCOL_ERROR`, `RISK_REJECTED` (a risk-reviewed
-transfer the risk service refused) and `HOLD_EXPIRED` (the reserved funds were no longer held when needed). The two
-last ones were added without a version bump, exactly as this rule allows.
+transfer the risk service refused) and `HOLD_EXPIRED` (the reserved funds were no longer held when needed). `CUSTOMER_BLOCKED` (the
+sender is blocked) was added the same way. The three last ones were added without a version bump, exactly as this rule allows.
 New codes may be added without a version bump, so **a consumer must treat an unknown code as a generic failure**
 (the notification service does).
 
