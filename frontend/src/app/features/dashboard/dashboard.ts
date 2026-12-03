@@ -16,6 +16,9 @@ import { MoneyPipe } from '../../shared/money.pipe';
     <h1>Welcome, {{ auth.username() }}</h1>
     <app-error [error]="error()" />
     @if (auth.hasRole('customer')) {
+      @if (blocked()) {
+        <p class="banner error" role="alert">Your profile is blocked: you cannot send money or open accounts. Please contact support.</p>
+      }
       @if (needsProfile()) {
         <p class="banner info">Complete your <a routerLink="/profile">profile</a> to receive notifications by email.</p>
       }
@@ -63,11 +66,13 @@ export class Dashboard {
   protected readonly accounts = signal<Account[]>([]);
   protected readonly transfers = signal<Transfer[]>([]);
   protected readonly needsProfile = signal(false);
+  protected readonly blocked = signal(false);
   protected readonly error = signal<unknown>(null);
 
   constructor() {
     if (this.auth.hasRole('customer')) {
       this.api.profile().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (c) => this.blocked.set(c.status === 'BLOCKED'),
         error: (e) => (isProblem(e, 404) ? this.needsProfile.set(true) : this.error.set(e)),
       });
       this.api.accounts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

@@ -22,7 +22,8 @@ public final class NotificationFactory {
             "REJECTED_BY_LEDGER", "the ledger rejected the request",
             "NOT_AUTHORIZED", "you are not allowed to transfer money out of that account",
             "RISK_REJECTED", "it was not approved by our security checks",
-            "HOLD_EXPIRED", "it took too long to complete");
+            "HOLD_EXPIRED", "it took too long to complete",
+            "CUSTOMER_BLOCKED", "your profile is blocked, please contact support");
 
     private final Function<UUID, String> addresses;
 

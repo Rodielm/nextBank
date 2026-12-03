@@ -119,6 +119,7 @@ public class RestLedgerClient implements LedgerClient {
             case "insufficient-funds" -> FailureCode.INSUFFICIENT_FUNDS;
             case "not-account-owner" -> FailureCode.NOT_AUTHORIZED;
             case "account-not-found" -> FailureCode.ACCOUNT_NOT_FOUND;
+            case "customer-blocked" -> FailureCode.CUSTOMER_BLOCKED;
             case "invalid-account-state" -> FailureCode.ACCOUNT_NOT_ACTIVE;
             case "business-rule-violation" -> FailureCode.REJECTED_BY_LEDGER;
             default -> FailureCode.LEDGER_PROTOCOL_ERROR; // 400, idempotency-conflict, unknown: a bug on our side

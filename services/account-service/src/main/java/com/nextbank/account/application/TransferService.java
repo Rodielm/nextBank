@@ -1,6 +1,7 @@
 package com.nextbank.account.application;
 
 import com.nextbank.account.application.port.AccountRepository;
+import com.nextbank.account.application.port.JournalRepository;
 import com.nextbank.account.application.security.Audit;
 import com.nextbank.account.application.security.Caller;
 import com.nextbank.account.application.security.ForbiddenException;
@@ -32,10 +33,15 @@ public class TransferService {
 
     private final JournalPoster poster;
     private final AccountRepository accounts;
+    private final JournalRepository journal;
+    private final CustomerBlockService blocks;
 
-    public TransferService(JournalPoster poster, AccountRepository accounts) {
+    public TransferService(JournalPoster poster, AccountRepository accounts, JournalRepository journal,
+            CustomerBlockService blocks) {
         this.poster = poster;
         this.accounts = accounts;
+        this.journal = journal;
+        this.blocks = blocks;
     }
 
     public PostingResult transfer(Caller caller, UUID transferId, AccountId from, AccountId to, Money amount,
@@ -55,6 +61,10 @@ public class TransferService {
             throw new NotAccountOwnerException(from); // identical for "not yours" and "does not exist"
         }
 
+        // A retry of a transfer that already happened must replay, not fail: the block only stops NEW money moving.
+        if (journal.findByReference(transferId).isEmpty()) {
+            blocks.requireNotBlocked(new com.nextbank.account.domain.CustomerId(initiatedBy));
+        }
         if (!amount.isPositive()) {
             throw new NonPositiveAmountException(amount);
         }

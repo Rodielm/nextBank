@@ -29,13 +29,15 @@ public class AccountLifecycleService {
 
     private final AccountRepository accounts;
     private final EventPublisher events;
+    private final CustomerBlockService blocks;
     private final Clock clock;
     private final Set<Currency> supportedCurrencies;
 
-    public AccountLifecycleService(AccountRepository accounts, EventPublisher events, Clock clock,
+    public AccountLifecycleService(AccountRepository accounts, EventPublisher events, CustomerBlockService blocks, Clock clock,
             @Value("${nextbank.account.supported-currencies:EUR}") List<String> supportedCurrencies) {
         this.accounts = accounts;
         this.events = events;
+        this.blocks = blocks;
         this.clock = clock;
         this.supportedCurrencies = supportedCurrencies.stream().map(Currency::getInstance)
                 .collect(Collectors.toUnmodifiableSet());
@@ -49,6 +51,7 @@ public class AccountLifecycleService {
             Audit.denied(caller, "account.open", "customer:" + customerId);
             throw new ForbiddenException("You may only open accounts for yourself");
         }
+        blocks.requireNotBlocked(customerId);
         if (!supportedCurrencies.contains(currency)) {
             throw new UnsupportedCurrencyException(currency);
         }

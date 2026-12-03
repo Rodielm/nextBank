@@ -103,7 +103,7 @@ retry cannot pay twice. The UI is **not** a security boundary: the services auth
   unblock profiles under `/api/v1/admin/customers`.
 - One profile per email address, enforced by a unique index; concurrent registrations of the same address let
   exactly one win and answer the rest with a deliberately generic 409.
-- Publishes `CustomerRegistered` / `CustomerEmailChanged` through a transactional outbox.
+- Publishes `CustomerRegistered`, `CustomerEmailChanged`, `CustomerBlocked` and `CustomerUnblocked` through a transactional outbox.
 
 **Notification Service** — event consumer.
 - Consumes the events from SQS, **idempotent** (inbox keyed by `eventId`), tolerant of out-of-order delivery
@@ -236,8 +236,12 @@ the suite fails.
 - **Saga**: a risk-reviewed transfer waits (money held) while risk is down, until the hold expires (15 minutes by
   default) and it fails with `HOLD_EXPIRED`. If a release ever finds the money already settled the transfer is not
   failed: it is retried and logged as `RECONCILE`, and there is no operator tooling for that case yet. Risk decisions
-  are keyed by user and use a rolling window, not a calendar day. Blocking a customer is not yet enforced by the
-  account and transfer services.
+  are keyed by user and use a rolling window, not a calendar day. 
+- **Customer block**: account-service keeps a local copy of "is the customer blocked" fed by `CustomerBlocked` /
+  `CustomerUnblocked` events (own SQS queue + DLQ) and refuses new outgoing money and new accounts with `422
+  customer-blocked`; receiving money is unaffected. The block takes effect when the event arrives (seconds), not
+  instantly, and a transfer already past its check may still complete. Retries of an operation that already happened
+  still replay. Rebuilding the copy after a lost queue is not automated.
 - The risk rules are deliberately simple (three thresholds). They show the saga's mechanics, not fraud detection.
 - **Web app**: the end-to-end browser test needs the whole stack and is not run in GitHub Actions yet (CI builds the app,
   runs its 75 unit tests and audits its runtime dependencies). There is no pagination UI for the operator's customer

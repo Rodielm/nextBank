@@ -45,15 +45,17 @@ public class HoldService {
     private final HoldRepository holds;
     private final JournalRepository journal;
     private final JournalPoster poster;
+    private final CustomerBlockService blocks;
     private final Clock clock;
     private final Duration ttl;
 
-    public HoldService(AccountRepository accounts, HoldRepository holds, JournalRepository journal, JournalPoster poster, Clock clock,
+    public HoldService(AccountRepository accounts, HoldRepository holds, JournalRepository journal, JournalPoster poster, CustomerBlockService blocks, Clock clock,
             @Value("${nextbank.account.hold.ttl:15m}") Duration ttl) {
         this.accounts = accounts;
         this.holds = holds;
         this.journal = journal;
         this.poster = poster;
+        this.blocks = blocks;
         this.clock = clock;
         this.ttl = ttl;
     }
@@ -83,6 +85,8 @@ public class HoldService {
             }
             return new HoldResult(existing.get(), true, ledgerTransactionOf(existing.get()));
         }
+        // After the replay branch: a retry of a hold that already exists must still answer, whatever happened since.
+        blocks.requireNotBlocked(new com.nextbank.account.domain.CustomerId(initiatedBy));
         Instant now = clock.instant();
         FundHold hold = FundHold.place(transferId, from, to, initiatedBy, amount, now, now.plus(ttl));
         source.reserve(amount); // OPEN account and enough AVAILABLE funds, else nothing is written

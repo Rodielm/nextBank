@@ -44,6 +44,7 @@ class NotificationFactoryTest {
         assertThat(factory.failed(future, customer).body()).contains("could not be completed");
         assertThat(factory.failed(failedWith("RISK_REJECTED"), customer).body()).contains("not approved by our security checks");
         assertThat(factory.failed(failedWith("HOLD_EXPIRED"), customer).body()).contains("took too long to complete");
+        assertThat(factory.failed(failedWith("CUSTOMER_BLOCKED"), customer).body()).contains("profile is blocked");
     }
 
     private static ReceivedEvent.TransferFailed failedWith(String code) {

@@ -36,7 +36,7 @@ describe('describeError', () => {
 });
 
 describe('failureText', () => {
-  it.each(['INSUFFICIENT_FUNDS', 'NOT_AUTHORIZED', 'RISK_REJECTED', 'HOLD_EXPIRED'])('explains %s', (code) => {
+  it.each(['INSUFFICIENT_FUNDS', 'NOT_AUTHORIZED', 'RISK_REJECTED', 'HOLD_EXPIRED', 'CUSTOMER_BLOCKED'])('explains %s', (code) => {
     expect(failureText(code)).not.toMatch(/could not be completed/);
   });
 

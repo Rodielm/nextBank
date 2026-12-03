@@ -5,6 +5,8 @@
 #                     ├─(SNS fan-out, raw delivery)─> notification-events ──(after N failed receives)──> ...-dlq
 #   transfer-events ──┤
 #   customer-events ──┘
+#                     └─(SNS fan-out, raw delivery)─> account-customer-events ──(after N failed receives)──> ...-dlq
+#                        (account-service keeps a local copy of "is the customer blocked", ADR-0015)
 #
 # The same names and attributes are what the Terraform modules will create on real AWS (Phase 9).
 set -euo pipefail
@@ -59,8 +61,31 @@ for topic in "$ACCOUNT_TOPIC" "$TRANSFER_TOPIC" "$CUSTOMER_TOPIC"; do
       --attributes RawMessageDelivery=true --query SubscriptionArn --output text >/dev/null
 done
 
+# --- account-service's own queue for customer events (one queue per consumer, so each fails and retries alone) ---
+ACC_DLQ_URL=$(queue_url "$PREFIX-account-customer-events-dlq" '{"MessageRetentionPeriod":"1209600"}')
+ACC_DLQ_ARN=$(queue_arn "$ACC_DLQ_URL")
+ACC_REDRIVE=$(printf '{"deadLetterTargetArn":"%s","maxReceiveCount":"%s"}' "$ACC_DLQ_ARN" "$MAX_RECEIVES")
+ACC_ATTRS=$(python3 -c 'import json,sys; print(json.dumps({"VisibilityTimeout": sys.argv[1], "MessageRetentionPeriod": "345600", "RedrivePolicy": sys.argv[2]}))' "$VISIBILITY_SECONDS" "$ACC_REDRIVE")
+ACC_Q_URL=$(queue_url "$PREFIX-account-customer-events" "$ACC_ATTRS")
+ACC_Q_ARN=$(queue_arn "$ACC_Q_URL")
+aws_ sqs set-queue-attributes --queue-url "$ACC_Q_URL" --attributes "$ACC_ATTRS"
+ACC_POLICY=$(python3 - "$ACC_Q_ARN" "$CUSTOMER_TOPIC" <<'PY'
+import json, sys
+q, topic = sys.argv[1:]
+policy = {"Version": "2012-10-17", "Statement": [{
+    "Sid": "AllowCustomerTopic", "Effect": "Allow", "Principal": {"Service": "sns.amazonaws.com"},
+    "Action": "sqs:SendMessage", "Resource": q, "Condition": {"ArnEquals": {"aws:SourceArn": topic}}}]}
+print(json.dumps({"Policy": json.dumps(policy)}))
+PY
+)
+aws_ sqs set-queue-attributes --queue-url "$ACC_Q_URL" --attributes "$ACC_POLICY"
+aws_ sns subscribe --topic-arn "$CUSTOMER_TOPIC" --protocol sqs --notification-endpoint "$ACC_Q_ARN" \
+    --attributes RawMessageDelivery=true --query SubscriptionArn --output text >/dev/null
+
 echo "topics : $ACCOUNT_TOPIC"
 echo "         $TRANSFER_TOPIC"
 echo "         $CUSTOMER_TOPIC"
 echo "queue  : $Q_URL  (visibility ${VISIBILITY_SECONDS}s, DLQ after ${MAX_RECEIVES} receives)"
 echo "dlq    : $DLQ_URL"
+echo "queue  : $ACC_Q_URL  (account-service, customer events)"
+echo "dlq    : $ACC_DLQ_URL"

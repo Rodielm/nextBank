@@ -4,6 +4,7 @@ import com.nextbank.account.application.AccountNotFoundException;
 import com.nextbank.account.application.HoldExpiredException;
 import com.nextbank.account.application.HoldNotActiveException;
 import com.nextbank.account.application.HoldNotFoundException;
+import com.nextbank.account.application.CustomerBlockedException;
 import com.nextbank.account.application.InvalidPageRequestException;
 import com.nextbank.account.application.ReferenceConflictException;
 import com.nextbank.account.application.UnsupportedCurrencyException;
@@ -82,6 +83,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         // generic on purpose: the same answer whether the account is someone else's or does not exist
         return problem(HttpStatus.FORBIDDEN, "not-account-owner", "Not the account owner",
                 "The initiator does not own the source account.");
+    }
+
+    @ExceptionHandler(CustomerBlockedException.class)
+    ProblemDetail customerBlocked(CustomerBlockedException e) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "customer-blocked", "Customer blocked",
+                "The customer is blocked and cannot send money or open accounts.");
     }
 
     @ExceptionHandler(InsufficientFundsException.class)

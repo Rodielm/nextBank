@@ -15,7 +15,7 @@ const FRIENDLY: Record<string, string> = {
   'account-not-found': 'That account does not exist.',
   'customer-not-found': 'No profile yet.',
   'email-unavailable': 'That email address cannot be used.',
-  'customer-blocked': 'Your profile is blocked and cannot be changed.',
+  'customer-blocked': 'Your profile is blocked: you cannot send money, open accounts or change your details. Please contact support.',
   'idempotency-conflict': 'This request was already sent with different details. Start a new transfer.',
   'invalid-account-state': 'The account is not in a state that allows this.',
   'business-rule-violation': 'The request breaks a business rule.',
@@ -31,6 +31,7 @@ const FAILURES: Record<string, string> = {
   NOT_AUTHORIZED: 'You cannot move money out of that account.',
   RISK_REJECTED: 'It was not approved by our security checks. No money was moved.',
   HOLD_EXPIRED: 'It took too long to complete. No money was moved.',
+  CUSTOMER_BLOCKED: 'Your profile is blocked, so you cannot send money. No money was moved.',
   LEDGER_PROTOCOL_ERROR: 'Something went wrong on our side. No money was moved.',
 };
 

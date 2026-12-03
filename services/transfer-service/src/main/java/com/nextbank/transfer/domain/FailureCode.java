@@ -12,5 +12,7 @@ public enum FailureCode {
     /** The risk service refused the transfer (saga path). The held funds were released. */
     RISK_REJECTED,
     /** The funds were no longer held when the transfer needed them (saga path): the hold expired. */
-    HOLD_EXPIRED
+    HOLD_EXPIRED,
+    /** The sender is blocked (ADR-0015). Nothing moved, nothing is held. */
+    CUSTOMER_BLOCKED
 }

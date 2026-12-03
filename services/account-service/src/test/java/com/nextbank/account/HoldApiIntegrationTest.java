@@ -105,4 +105,22 @@ class HoldApiIntegrationTest extends AbstractApiTest {
         as(service).body(Map.of("transferId", "not-a-uuid")).post("/internal/v1/ledger/holds").then().statusCode(400);
         as(service).body(Map.of("amount", money("1.00"))).post("/internal/v1/ledger/holds").then().statusCode(400);
     }
+
+    @Test
+    void aBlockedSenderGets422CustomerBlockedOnEveryOutgoingEntryPoint() {
+        String a = open(alice), b = open(bob);
+        fund(a, "100.00");
+        jdbc.update("insert into customer_block (customer_id, blocked, as_of, updated_at) values (?, true, now(), now())", alice);
+        UUID t = UUID.randomUUID();
+
+        as(service).body(hold(t, a, b, alice, "1.00")).post("/internal/v1/ledger/holds")
+                .then().statusCode(422).body("type", equalTo("urn:nextbank:problem:customer-blocked"));
+        as(service).body(Map.of("transferId", t.toString(), "initiatedBy", alice.toString(), "fromAccountId", a,
+                "toAccountId", b, "amount", money("1.00"))).post("/internal/v1/ledger/transfers")
+                .then().statusCode(422).body("type", equalTo("urn:nextbank:problem:customer-blocked"));
+        as(aliceToken).body(Map.of("customerId", alice.toString(), "currency", "EUR")).post("/api/v1/accounts")
+                .then().statusCode(422).body("type", equalTo("urn:nextbank:problem:customer-blocked"));
+        // reading is unaffected
+        as(aliceToken).get("/api/v1/accounts/{id}", a).then().statusCode(200);
+    }
 }

@@ -136,6 +136,7 @@ class RestLedgerClientTest {
             "409, invalid-account-state, ACCOUNT_NOT_ACTIVE",
             "403, not-account-owner, NOT_AUTHORIZED",
             "422, business-rule-violation, REJECTED_BY_LEDGER",
+            "422, customer-blocked, CUSTOMER_BLOCKED",
             "409, idempotency-conflict, LEDGER_PROTOCOL_ERROR",
             "400, invalid-request, LEDGER_PROTOCOL_ERROR",
             "422, something-new, LEDGER_PROTOCOL_ERROR"})
