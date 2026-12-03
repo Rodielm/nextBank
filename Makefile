@@ -1,4 +1,4 @@
-.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e run bench-locking
+.PHONY: env up down reset ps aws-init build test demo demo-security demo-saga e2e demo-block run bench-locking
 
 ENV_VARS := POSTGRES_PASSWORD NEXTBANK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD TRANSFER_CLIENT_SECRET RISK_CLIENT_SECRET NEXTBANK_DEMO_PASSWORD
 
@@ -40,6 +40,9 @@ demo: ## Run the event-driven failure-recovery demo against the real services (n
 
 demo-security: ## Try to break the security of the real services and Keycloak (needs `make up` and `make build`)
 	./scripts/demo-security.sh
+
+demo-block: ## Customer block reaches the ledger through events: no outgoing money, still receives, unblock restores (needs `make up` and `make build`)
+	./scripts/demo-block.sh
 
 demo-saga: ## Risk-reviewed transfers on the real services: reserve, assess, settle, compensation, risk down, crash, expiry (needs `make up` and `make build`)
 	./scripts/demo-saga.sh

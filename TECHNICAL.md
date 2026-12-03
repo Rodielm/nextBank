@@ -159,6 +159,7 @@ make demo     # event-driven failure scenarios on the real services (prints PASS
 make demo-security   # try to break the security: forged tokens, privilege escalation, BOLA, theft, PKCE
 make e2e             # the Angular app in a REAL browser against the real services (see frontend/README.md)
 make demo-saga       # risk-reviewed transfers: reserve/assess/settle, compensation, risk down, crash, expiry, velocity
+make demo-block      # an operator blocks a customer: no outgoing money or new accounts, still receives, unblock restores
 make run      # start the five services and the web app in one terminal (Ctrl-C stops them)
 make down     # stop (keeps data)   |   make reset   # stop and DELETE local data
 ```
@@ -236,7 +237,7 @@ the suite fails.
 - **Saga**: a risk-reviewed transfer waits (money held) while risk is down, until the hold expires (15 minutes by
   default) and it fails with `HOLD_EXPIRED`. If a release ever finds the money already settled the transfer is not
   failed: it is retried and logged as `RECONCILE`, and there is no operator tooling for that case yet. Risk decisions
-  are keyed by user and use a rolling window, not a calendar day. 
+  are keyed by user and use a rolling window, not a calendar day.
 - **Customer block**: account-service keeps a local copy of "is the customer blocked" fed by `CustomerBlocked` /
   `CustomerUnblocked` events (own SQS queue + DLQ) and refuses new outgoing money and new accounts with `422
   customer-blocked`; receiving money is unaffected. The block takes effect when the event arrives (seconds), not

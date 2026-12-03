@@ -76,6 +76,7 @@ Each of these starts the real services, breaks things on purpose and prints `PAS
 
 | Command | What it shows |
 |---|---|
+| `make demo-block` | An operator blocks a customer: they can no longer send money or open accounts, can still receive money, and are restored when unblocked. |
 | `make demo-saga` | Large transfers: checked and approved, refused and refunded, the security service going down, a service killed with `kill -9` mid-transfer, and a hold that expires. |
 | `make demo` | Emails: the same message delivered many times (one email only), a broken message that does not block the rest, the message broker going down, and recovery. |
 | `make demo-security` | Attacks that must fail: forged and expired tokens, reading someone else's data, normal users doing operator things. |
