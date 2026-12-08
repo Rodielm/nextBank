@@ -35,7 +35,7 @@ services:
           memory: 128m
 
   aws:
-    image: floci/floci:2.5.0   # image ships its own healthcheck
+    image: floci/floci:2.6.0   # image ships its own healthcheck
     environment:
       # Keep topics, queues and subscriptions across restarts, as real AWS does. With the default in-memory mode a
       # restart silently drops the SNS subscriptions while publishers keep running, and SNS discards messages
