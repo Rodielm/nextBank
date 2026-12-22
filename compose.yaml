@@ -52,7 +52,7 @@ services:
           memory: 512m
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.4-1
     # start-dev: H2 database inside the container, plain HTTP on loopback. Development only; state is lost on `down`.
     command: ["start-dev", "--import-realm"]
     environment:
